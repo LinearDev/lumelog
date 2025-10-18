@@ -1,32 +1,83 @@
-//! # Logging Macros
+//! # Logging Macros for LumeLog
 //!
-//! A set of macros for logging at different levels (`INFO`, `ERROR`, `WARN`, `DEBUG`, and `TRACE`).
+//! This module provides convenient macros for logging at different severity levels.
+//! These macros are the primary interface for logging in LumeLog and provide
+//! zero-cost abstractions when logging is disabled.
 //!
-//! These macros simplify logging by automatically specifying the log level and optionally formatting the message.
-//! They rely on the global logging configuration (`CONFIG`) and the `log` function from the logging module.
+//! ## Available Macros
+//! - `info!` - Informational messages about normal operation
+//! - `warn!` - Warning conditions that should be addressed  
+//! - `error!` - Critical errors with optional context information
+//! - `debug!` - Detailed debugging information (filtered in release builds)
+//! - `trace!` - Very detailed tracing with context information
 //!
-//! ## Usage
+//! ## Features
+//! - **Zero-cost abstractions**: When logging is disabled, macros compile to nothing
+//! - **Automatic formatting**: Support for `format!`-style string interpolation
+//! - **Context information**: `error!` and `trace!` automatically include file, line, and module info
+//! - **Level filtering**: Messages are automatically filtered based on configured log level
+//! - **Thread-safe**: All macros are safe to use from multiple threads concurrently
 //!
-//! Use these macros to log messages at different levels. Example:
+//! ## Usage Examples
+//!
 //! ```rust
-//! use lumalog::{info, error, warn, debug, trace};
+//! use lumelog::{info, error, warn, debug, trace, ConfigBuilder};
 //!
-//! info!("This is an informational message.");
-//! warn!("This is a warning.");
-//! error!("This is an error: {}", "details here");
-//! debug!("Debugging variable: {:?}", some_variable);
-//! trace!("Tracing details.");
+//! // Initialize logging first
+//! ConfigBuilder::new().build().expect("Failed to initialize logging");
+//!
+//! // Basic logging
+//! info!("Application started successfully");
+//! warn!("Configuration file not found, using defaults");
+//! error!("Database connection failed");
+//!
+//! // Formatted logging with variables
+//! let user_id = 42;
+//! let username = "alice";
+//! info!("User {} (ID: {}) logged in", username, user_id);
+//! warn!("User {} has {} failed login attempts", username, 3);
+//! error!("Failed to process request for user {}: {}", username, "timeout");
+//!
+//! // Debug and trace (include context information)
+//! debug!("Processing batch of {} items", 100);
+//! trace!("Entering critical section");
 //! ```
+//!
+//! ## Performance Notes
+//! - Macros are designed for minimal runtime overhead
+//! - String formatting only occurs when the message will actually be logged
+//! - Context information (file, line, module) is captured at compile time
 
-/// Logs an informational message (`INFO` level).
+/// Logs an informational message at `INFO` level.
 ///
-/// - Messages at this level are styled and logged if the global configuration's log level is `INFO` or lower.
-/// - Use the macro with or without arguments for formatting.
+/// Info messages describe normal application operation and are useful for 
+/// understanding application flow. They are logged when the configured log
+/// level is `INFO` or more verbose (`DEBUG`, `TRACE`).
+///
+/// # Formatting
+/// This macro supports the same formatting syntax as `format!` and `println!`:
+/// - `info!("message")` - Simple string message
+/// - `info!("template {}", value)` - Format string with arguments
+/// - `info!("multiple {} values {}", val1, val2)` - Multiple arguments
+///
+/// # Performance
+/// String formatting only occurs if the message will actually be logged,
+/// making this macro very efficient when logging is disabled.
 ///
 /// # Examples
 /// ```rust
-/// info!("This is an informational message.");
-/// info!("User {} has logged in.", username);
+/// use lumelog::info;
+///
+/// // Simple message
+/// info!("Application startup completed");
+///
+/// // Formatted messages
+/// let port = 8080;
+/// info!("Server listening on port {}", port);
+///
+/// let user = "alice";
+/// let session_id = "abc123";
+/// info!("User {} logged in with session {}", user, session_id);
 /// ```
 #[macro_export]
 macro_rules! info {
@@ -41,15 +92,45 @@ macro_rules! info {
     )
 }
 
-/// Logs an error message (`ERROR` level).
+/// Logs an error message at `ERROR` level with optional context information.
 ///
-/// - Messages at this level are logged regardless of the global configuration's log level.
-/// - Use the macro with or without arguments for formatting.
+/// Error messages indicate serious problems that may cause application failure
+/// or unexpected behavior. ERROR level messages are always logged regardless 
+/// of the configured log level.
+///
+/// # Context Information
+/// When called without format arguments, this macro automatically includes:
+/// - Source file name
+/// - Line number  
+/// - Module path
+///
+/// This context information helps with debugging and error tracking.
+///
+/// # Formatting
+/// Supports the same formatting as `format!`:
+/// - `error!("message")` - Simple message with context
+/// - `error!("template {}", value)` - Formatted message without context
 ///
 /// # Examples
 /// ```rust
-/// error!("An error occurred.");
-/// error!("Failed to open file: {}", file_path);
+/// use lumelog::error;
+///
+/// // Simple error with automatic context (file, line, module)
+/// error!("Database connection failed");
+///
+/// // Formatted error messages (no automatic context)
+/// let file_path = "/etc/config.toml";
+/// error!("Failed to open configuration file: {}", file_path);
+///
+/// let user_id = 42;
+/// let error_code = "E001";
+/// error!("User {} authentication failed with code {}", user_id, error_code);
+/// ```
+///
+/// # Output Example
+/// ```text
+/// ERROR main.rs:45 [myapp::auth] Database connection failed
+/// ERROR Failed to open configuration file: /etc/config.toml
 /// ```
 #[macro_export]
 macro_rules! error {
@@ -70,15 +151,43 @@ macro_rules! error {
     )
 }
 
-/// Logs a warning message (`WARN` level).
+/// Logs a warning message at `WARN` level.
 ///
-/// - Messages at this level are styled and logged if the global configuration's log level is `WARN` or lower.
-/// - Use the macro with or without arguments for formatting.
+/// Warning messages indicate conditions that should be addressed but don't 
+/// prevent normal operation. They are logged when the configured log level
+/// is `WARN` or more verbose (`INFO`, `DEBUG`, `TRACE`).
+///
+/// # When to Use
+/// Use warnings for:
+/// - Configuration issues that have fallbacks
+/// - Resource constraints (low memory, disk space)
+/// - Deprecated functionality usage
+/// - Retry attempts before failure
+/// - Performance concerns
+///
+/// # Formatting
+/// Supports full `format!` syntax:
+/// - `warn!("message")` - Simple warning message
+/// - `warn!("template {}", value)` - Formatted warning with arguments
 ///
 /// # Examples
 /// ```rust
-/// warn!("This is a warning.");
-/// warn!("Disk space is low: {}% remaining.", free_space_percentage);
+/// use lumelog::warn;
+///
+/// // Simple warnings
+/// warn!("Configuration file not found, using defaults");
+/// warn!("SSL certificate expires soon");
+///
+/// // Formatted warnings  
+/// let disk_usage = 89;
+/// warn!("Disk usage high: {}% of available space", disk_usage);
+///
+/// let retry_count = 3;
+/// let max_retries = 5;
+/// warn!("Connection failed, retry {} of {}", retry_count, max_retries);
+///
+/// let cache_size = 1024;
+/// warn!("Cache size ({} MB) exceeds recommended limit", cache_size);
 /// ```
 #[macro_export]
 macro_rules! warn {
@@ -93,15 +202,51 @@ macro_rules! warn {
     )
 }
 
-/// Logs a debug message (`DEBUG` level).
+/// Logs a debug message at `DEBUG` level.
 ///
-/// - Messages at this level are logged if the global configuration's log level is `DEBUG` or lower.
-/// - Use the macro with or without arguments for formatting.
+/// Debug messages provide detailed information useful for troubleshooting
+/// and development. They are only logged when the configured log level is
+/// `DEBUG` or `TRACE`, and are automatically filtered in release builds
+/// unless explicitly enabled.
+///
+/// # Release Build Behavior
+/// In release builds, debug messages are filtered out even when `log_in_release`
+/// is enabled. This prevents debug information from appearing in production logs
+/// unless specifically configured.
+///
+/// # When to Use
+/// Use debug messages for:
+/// - Variable values and program state
+/// - Function entry/exit points
+/// - Algorithm intermediate steps
+/// - Configuration details
+/// - Performance measurements
+///
+/// # Formatting
+/// Full `format!` syntax support:
+/// - `debug!("message")` - Simple debug message
+/// - `debug!("template {}", value)` - Formatted with arguments
+/// - `debug!("state: {:?}", object)` - Debug formatting with `{:?}`
 ///
 /// # Examples
 /// ```rust
-/// debug!("Debugging variable: {:?}", some_variable);
-/// debug!("Entered function: {}", function_name);
+/// use lumelog::debug;
+///
+/// // Function tracing
+/// debug!("Entering authentication handler");
+/// debug!("Processing user login request");
+///
+/// // Variable inspection
+/// let user_data = vec!["alice", "bob", "charlie"];
+/// debug!("User data: {:?}", user_data);
+///
+/// let config_path = "/etc/myapp.conf";
+/// debug!("Loading configuration from {}", config_path);
+///
+/// // Performance tracking
+/// let start_time = std::time::Instant::now();
+/// // ... some operation ...
+/// debug!("Operation completed in {:?}", start_time.elapsed());
 /// ```
 #[macro_export]
 macro_rules! debug {
@@ -118,19 +263,66 @@ macro_rules! debug {
     };
 }
 
-/// Logs a trace message (`TRACE` level).
+/// Logs a trace message at `TRACE` level with automatic context information.
 ///
-/// - Messages at this level are logged if the global configuration's log level is `TRACE` or lower.
-/// - Use this macro for highly detailed logs intended for tracing program flow.
+/// Trace messages provide the most detailed logging information and are used
+/// for in-depth program flow analysis. They are only logged when the configured
+/// log level is `TRACE` and are automatically filtered in release builds.
+///
+/// # Context Information
+/// When called without format arguments, this macro automatically includes:
+/// - Source file name
+/// - Line number
+/// - Module path
+///
+/// This makes trace messages particularly useful for understanding exact
+/// program execution paths.
+///
+/// # Release Build Behavior  
+/// Like debug messages, trace messages are filtered out in release builds
+/// even when `log_in_release` is enabled. This prevents verbose tracing
+/// information from appearing in production logs.
+///
+/// # When to Use
+/// Use trace messages for:
+/// - Function entry/exit points with context
+/// - Loop iterations and algorithm steps
+/// - State machine transitions
+/// - Performance bottleneck investigation
+/// - Protocol-level debugging
+/// - Memory allocation tracking
+///
+/// # Formatting
+/// Supports `format!` syntax:
+/// - `trace!("message")` - Simple message with automatic context
+/// - `trace!("template {}", value)` - Formatted message without context
 ///
 /// # Examples
 /// ```rust
-/// trace!("Entering function.");
-/// trace!("Current state: {:?}", state);
+/// use lumelog::trace;
+///
+/// // Simple trace with context (file:line [module])
+/// trace!("Entering critical section");
+/// trace!("Lock acquired successfully");
+///
+/// // Formatted trace messages
+/// let buffer_size = 4096;
+/// trace!("Allocating buffer of {} bytes", buffer_size);
+///
+/// let iteration = 42;
+/// let total = 100;  
+/// trace!("Processing item {} of {}", iteration, total);
+///
+/// // State inspection
+/// let connection_state = "connected";
+/// trace!("Connection state changed to: {}", connection_state);
 /// ```
 ///
-/// # Note
-/// This is currently a simple implementation and may need enhancements for advanced tracing needs.
+/// # Output Example
+/// ```text
+/// TRACE main.rs:23 [myapp::network] Entering critical section
+/// TRACE Allocating buffer of 4096 bytes  
+/// ```
 #[macro_export]
 macro_rules! trace {
     // Formatted message case

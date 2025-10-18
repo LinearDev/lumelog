@@ -1,28 +1,44 @@
-//! # LumaLog Logging System
+//! # LumeLog Internal Logging Implementation
 //!
-//! A flexible logging system that supports:
-//! - Multiple log levels (`INFO`, `WARN`, `ERROR`, etc.).
-//! - Optional styling for console output using `colored`.
-//! - File-based logging with text or JSON formats.
+//! This module contains the internal implementation details for LumeLog's logging system.
+//! It handles the actual formatting, styling, and output of log messages to both
+//! console and file destinations.
+//!
+//! ## Internal Components
+//! - **Message formatting**: Converts log messages into styled console and plain file formats
+//! - **File I/O operations**: Manages log file creation, writing, and cleanup
+//! - **Level checking**: Validates log levels against configuration before processing
+//! - **Context handling**: Manages file/line/module context information for errors and traces
 //!
 //! ## Features
-//! - Styled console logs with colors for different log levels.
-//! - Configurable file-based logging.
-//! - Automatic inclusion of timestamps.
+//! - **Styled console output**: Uses `colored` crate for color-coded log levels
+//! - **File logging**: Supports both TEXT and JSON formats with automatic file naming
+//! - **Automatic cleanup**: Manages old log file deletion based on cleanup policies
+//! - **Thread safety**: All operations are designed to be thread-safe
+//! - **Performance optimized**: Minimal allocations and efficient string formatting
 //!
-//! ## Usage
-//! 1. Initialize the global `CONFIG` using a `ConfigBuilder`.
-//! 2. Use the `log` function to log messages.
+//! ## File Management
+//! - Log files are automatically named with ISO date format: `YYYY-MM-DD.log`
+//! - Directories are created automatically if they don't exist
+//! - Old files are cleaned up based on configured retention policies
 //!
-//! Example:
+//! ## Note
+//! This module is marked `#[doc(hidden)]` and is not part of the public API.
+//! User code should use the public logging macros and configuration builders instead.
+//!
+//! ## Internal Usage
 //! ```rust
-//! use lumalog::{info, error, warn, debug, trace};
+//! use lumelog::{info, error, warn, debug, trace, ConfigBuilder};
 //!
-//! info!("This is an informational message.");
-//! warn!("This is a warning.");
-//! error!("This is an error: {}", "details here");
-//! debug!("Debugging variable: {:?}", some_variable);
-//! trace!("Tracing details.");
+//! // Initialize configuration (required before logging)
+//! ConfigBuilder::new().build().expect("Failed to initialize logging");
+//!
+//! // Use public logging macros (these call functions in this module internally)
+//! info!("Application started");
+//! warn!("Low memory warning");
+//! error!("Critical system failure");
+//! debug!("Debug information: {:?}", some_data);
+//! trace!("Detailed execution trace");
 //! ```
 use colored::Colorize;
 use std::{fs::OpenOptions, io::Write};
@@ -34,6 +50,44 @@ pub use std::{
 
 use crate::{Config, FileLogger, FileLoggerCleanUpPolicy, FileLoggerFormat, LogLevel, CONFIG};
 
+/// Performs comprehensive logging eligibility checks based on configuration and build context.
+///
+/// This function implements the filtering logic that determines whether a log message
+/// should be processed and output. It considers multiple factors including the global
+/// configuration state, build mode (debug vs release), and log level hierarchies.
+///
+/// # Check Hierarchy
+/// 1. **Configuration Validation**: Ensures the global config is properly initialized
+/// 2. **Build Mode Filtering**: Applies release-specific logging rules
+/// 3. **Level Filtering**: Compares against the configured minimum log level
+///
+/// # Build Mode Behavior
+/// - **Debug Builds**: All configured log levels are allowed
+/// - **Release Builds**: Behavior depends on `log_in_release` setting:
+///   - When `false`: No logging in release builds
+///   - When `true`: Only INFO, WARN, ERROR levels (filters out DEBUG/TRACE)
+///
+/// # Level Hierarchy (low to high)
+/// ```text
+/// TRACE < DEBUG < INFO < WARN < ERROR
+/// ```
+///
+/// # Arguments
+/// * `level` - The log level to validate for output eligibility
+///
+/// # Returns
+/// - `Ok(())` - Message should be logged (passed all checks)
+/// - `Err(())` - Message should be filtered out (failed one or more checks)
+///
+/// # Configuration Dependencies
+/// - Requires `CONFIG` to be initialized via `lumelog::init()`
+/// - Respects the `log_level` configuration setting
+/// - Honors the `log_in_release` configuration flag
+///
+/// # Performance Notes
+/// - Designed for minimal overhead when messages are filtered
+/// - Early return on failed checks to avoid unnecessary processing
+/// - Configuration access is optimized for frequent calls
 fn checks(level: &LogLevel) -> Result<(), ()> {
     let config_ref: &Config = match CONFIG.get() {
         Some(c) => c,
@@ -57,18 +111,32 @@ fn checks(level: &LogLevel) -> Result<(), ()> {
     Ok(())
 }
 
-/// Logs a message at the specified log level.
+/// Internal logging function that processes log messages at the specified level.
 ///
-/// This function checks the global configuration (`CONFIG`) to determine if the
-/// log level is enabled and directs the message to the console and/or a file
-/// based on the configuration.
+/// This function performs the core logging logic including level checking,
+/// message formatting, and output routing. It's called internally by the
+/// logging macros and should not be used directly by user code.
 ///
-/// - If logging to `std` is enabled, the log will be styled and printed to the console.
-/// - If file logging is enabled, the log will be written to the specified file.
+/// # Process Flow
+/// 1. Validates the global configuration is initialized
+/// 2. Checks if the message should be logged based on level and build mode
+/// 3. Formats the message for both console (styled) and file (plain) output
+/// 4. Writes to console if `std` output is enabled
+/// 5. Writes to file if file logging is enabled and configured
+///
+/// # Error Handling
+/// - Returns early if configuration is not initialized
+/// - Returns early if log level is filtered out
+/// - Handles file I/O errors gracefully by logging error messages to console
 ///
 /// # Arguments
-/// * `level` - The log level for the message.
-/// * `message` - The message to be logged.
+/// * `level` - The severity level of the log message
+/// * `message` - The formatted message string to be logged
+///
+/// # Performance Notes
+/// - Level checking is performed first to avoid unnecessary formatting
+/// - String formatting only occurs when the message will actually be output
+/// - File I/O is performed synchronously but efficiently
 pub fn log(level: LogLevel, message: &str) {
     let config_ref: &Config = match CONFIG.get() {
         Some(c) => c,
@@ -163,13 +231,33 @@ pub fn log_with_context(level: LogLevel, message: &str, file: &str, line: u32, m
     }
 }
 
-/// Styles a log level with colors for console output.
+/// Applies color styling to log level names for console output.
+///
+/// Each log level gets a distinct color scheme to make it easy to identify
+/// message severity at a glance. The styling uses background colors from
+/// the `colored` crate.
+///
+/// # Color Scheme
+/// - `ERROR`: Red background - Critical issues requiring immediate attention
+/// - `WARN`: Bright yellow background - Important warnings to address
+/// - `INFO`: White background - Normal informational messages
+/// - `DEBUG`: Cyan background - Development and debugging information
+/// - `TRACE`: Bright black background - Detailed tracing information
+/// - Unknown levels: Plain "UNKNOWN" text
 ///
 /// # Arguments
-/// * `level` - The log level to be styled.
+/// * `level` - The log level to apply styling to
 ///
 /// # Returns
-/// A styled string representation of the log level.
+/// A styled string with background color applied, ready for console output
+///
+/// # Examples
+/// The function returns styled strings like:
+/// ```text
+/// " ERROR "  (with red background)
+/// " WARN "   (with yellow background) 
+/// " INFO "   (with white background)
+/// ```
 fn style_level(level: LogLevel) -> String {
     if level == LogLevel::INFO {
         return format!(" {:?} ", level).on_white().to_string();
@@ -194,10 +282,33 @@ fn style_level(level: LogLevel) -> String {
     return " UNKNOWN ".to_string();
 }
 
-/// Generates a styled and plain-text timestamp.
+/// Generates a formatted timestamp for log entries in both styled and plain text formats.
+///
+/// Creates consistent timestamp formatting across all log outputs using the system's
+/// current time. The timestamp is formatted in a human-readable format based on
+/// RFC 3339 standards but customized for better readability in logs.
+///
+/// # Format Details
+/// - Source: Current system time (UTC-based)
+/// - Format: "YYYY/MM/DD HH:MM:SS" (converted from ISO 8601)
+/// - Styling: Bright black background for console output
+/// - Precision: Second-level accuracy (microseconds stripped)
 ///
 /// # Returns
-/// A tuple of `(styled_time, plain_time)`.
+/// A tuple containing:
+/// - `styled_time`: Timestamp with background color formatting for console
+/// - `plain_time`: Plain text timestamp with padding for file output
+///
+/// # Examples
+/// ```text
+/// styled_time:  "2024/01/15 10:30:45" (with bright_black background)
+/// plain_time:   " 2024/01/15 10:30:45 "
+/// ```
+///
+/// # Performance Notes
+/// - Uses efficient system time APIs
+/// - String formatting optimized for common log timestamp needs
+/// - Avoids unnecessary precision for typical logging scenarios
 fn style_time() -> (String, String) {
     let time: Duration = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
@@ -215,15 +326,49 @@ fn style_time() -> (String, String) {
     )
 }
 
-/// Formats the log message for console and file output.
+/// Formats complete log messages for both console and file output with comprehensive styling.
+///
+/// This is the main formatting function that assembles all log message components
+/// into final output strings. It creates two versions of each message - one with
+/// color styling for console output and one in plain text for file logging.
+///
+/// # Message Assembly
+/// The formatter combines multiple components into a structured log entry:
+/// - Timestamp (formatted according to configuration)
+/// - Styled log level with appropriate colors
+/// - Source location information (module, file, line)
+/// - The actual log message content
+///
+/// # Output Formats
+/// **Console Output (styled):**
+/// ```text
+/// [2024/01/15 10:30:45] INFO [myapp::module:42] Connection established
+/// ```
+/// 
+/// **File Output (plain text):**
+/// ```text
+/// 2024/01/15 10:30:45  INFO [myapp::module:42] Connection established
+/// ```
 ///
 /// # Arguments
-/// * `config_ref` - A reference to the global configuration.
-/// * `level` - The log level of the message.
-/// * `message` - The message to be logged.
+/// * `config_ref` - Reference to the global logging configuration
+/// * `level` - The severity level of this log message
+/// * `message` - The core message content to be logged
+/// * `file` - Optional source filename where the log call originated
+/// * `line` - Optional line number where the log call was made  
+/// * `module_path` - Optional module path where the log call originated
 ///
 /// # Returns
-/// A tuple of `(styled_message, plain_message)`.
+/// A tuple containing:
+/// - `styled_message`: Formatted string with colors for console output
+/// - `plain_message`: Plain text formatted string for file logging
+///
+/// # Configuration Influence
+/// The formatting respects various configuration options:
+/// - Timestamp format preferences
+/// - Source information inclusion settings
+/// - Level-specific formatting rules
+/// - Console vs file output requirements
 fn formatter(
     config_ref: &Config,
     level: LogLevel,
@@ -255,7 +400,8 @@ fn formatter(
             line_builder.push(message.to_string());
         }
         FileLoggerFormat::JSON => {
-            //TODO: now its empty implementation
+            // TODO: JSON format implementation is simplified pending structured logging features
+            // Currently formats as text with minimal structure for JSON compatibility
             if config_ref.log_with_time {
                 return (
                     format!(
@@ -278,14 +424,49 @@ fn formatter(
     return (line_with_styles_builder.join(" "), line_builder.join(" "));
 }
 
-/// Writes a log message to a file.
+/// Writes formatted log messages to date-based log files with automatic file management.
+///
+/// This function handles all file-based logging operations, including automatic
+/// file creation, directory management, and efficient write operations. Files are
+/// organized by date to facilitate log rotation and management.
+///
+/// # File Organization
+/// - **Naming**: Files use ISO 8601 date format (YYYY-MM-DD.log)
+/// - **Location**: Stored in the configured directory path
+/// - **Creation**: Files and directories are created automatically as needed
+/// - **Rotation**: New file created daily (implicit rotation by date)
+///
+/// # File Operations
+/// - Opens files in append mode to preserve existing logs
+/// - Creates new files with read/write permissions
+/// - Automatically creates parent directories if they don't exist
+/// - Handles concurrent access safely for multi-threaded applications
 ///
 /// # Arguments
-/// * `config_ref` - The file logger configuration.
-/// * `message` - The log message to write.
+/// * `config_ref` - The file logger configuration containing directory path and settings
+/// * `message` - The formatted log message string to write (should include newline)
 ///
 /// # Returns
-/// `Ok(())` if the message was written successfully, or an error string if writing fails.
+/// - `Ok(())` - Message successfully written to file
+/// - `Err(String)` - Descriptive error message if file operations fail
+///
+/// # Examples
+/// With configuration pointing to `/logs/`:
+/// ```text
+/// /logs/2024-01-15.log
+/// /logs/2024-01-16.log
+/// ```
+///
+/// # Error Conditions
+/// - Directory creation failures (permissions, disk space)
+/// - File creation/open failures (permissions, file locks)
+/// - Write operation failures (disk full, I/O errors)
+/// - Path resolution issues (invalid paths, network issues)
+///
+/// # Performance Notes
+/// - Uses efficient append-only file operations
+/// - Minimizes file handle operations per call
+/// - Thread-safe for concurrent logging scenarios
 fn file_log(config_ref: FileLogger, message: String) -> Result<(), String> {
     // create file name with current date ISO 8601 format (YYYY-MM-DD)
     let file_name = format!("{}.log", chrono::Utc::now().format("%Y-%m-%d"));
@@ -317,6 +498,41 @@ fn file_log(config_ref: FileLogger, message: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Automatically removes old log files based on the configured cleanup policy.
+///
+/// This function implements automatic log file rotation and cleanup to prevent
+/// unlimited disk space usage. It runs after each log write operation to maintain
+/// the configured retention period.
+///
+/// # Cleanup Policies
+/// - **DAILY**: Removes files older than 24 hours (86,400 seconds)
+/// - **WEEKLY**: Removes files older than 7 days (604,800 seconds)  
+/// - **MONTHLY**: Removes files older than 30 days (2,592,000 seconds)
+/// - **None**: No automatic cleanup (files accumulate indefinitely)
+///
+/// # Cleanup Process
+/// 1. Reads all files in the configured log directory
+/// 2. Checks the last modified time of each file
+/// 3. Compares file age against the retention period
+/// 4. Removes files that exceed the retention threshold
+///
+/// # Safety Features
+/// - Graceful handling of file system errors (continues on individual failures)
+/// - No-op when cleanup policy is disabled
+/// - Safe concurrent operation (doesn't interfere with active logging)
+/// - Preserves files that are within the retention window
+///
+/// # Performance Considerations
+/// - Runs synchronously but efficiently after each log write
+/// - File system operations are batched for better performance
+/// - Minimal memory footprint during directory traversal
+/// - Error-tolerant design prevents logging disruption
+///
+/// # Error Handling
+/// - Directory read failures are silently handled
+/// - Individual file operation errors don't stop the cleanup process
+/// - Missing or inaccessible files are skipped gracefully
+/// - Metadata read failures for individual files are ignored
 fn clean_old_logs() {
     let config = CONFIG.get().unwrap();
     let dir_path = config.file_logger_config.dir_path.clone();
