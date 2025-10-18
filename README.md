@@ -8,11 +8,12 @@ LumeLog is a lightweight, flexible, and configurable logging library for Rust. I
 
 **Key Highlights:**
 - 🎨 **Styled Console Output** with color-coded log levels
-- 📁 **File Logging** support with JSON and text formats  
+- 📁 **File Logging** support with JSON and text formats plus automatic directory creation
 - ⚙️ **Runtime Configuration** without recompilation
 - 🔒 **Thread-Safe** with OnceCell for global configuration
-- 🧪 **Comprehensive Test Suite** with 28+ integration tests
+- 🧪 **Comprehensive Test Suite** with 40+ integration tests across multiple test files
 - 🛠️ **Developer-Friendly** with included Makefile for common tasks
+- 🗂️ **Smart Directory Management** with automatic nested directory creation
 
 ## 📚 Table of Contents
 
@@ -45,7 +46,7 @@ Add `lumelog` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-lumelog = "0.1.5"
+lumelog = "0.1.6"
 ```
 
 Then, include it in your code:
@@ -94,19 +95,34 @@ let config = ConfigBuilder::new()
 ```
 
 ### File Logging
-Enable file logging and specify a path and format:
+Enable file logging with automatic directory creation and specify format:
 
 ```rust
 use lumelog::{FileLoggerBuilder, FileLoggerFormat};
 
+let mut file_logger = FileLoggerBuilder::new();
+file_logger.enabled = true;  // Enable file logging
+file_logger = file_logger
+    .dir_path(Some("logs".to_string()))      // Specify directory (creates if needed)
+    .log_format(FileLoggerFormat::JSON);     // Set file format to JSON
+
 let config = ConfigBuilder::new()
-    .file_logger_config(Some(
-        FileLoggerBuilder::new()
-        .path("./app.log".to_string())       // Specify log file path
-        .log_format(FileLoggerFormat::TEXT)  // Set file format to JSON
-    ))
+    .file_logger_config(Some(file_logger))
     .build()
     .unwrap();
+```
+
+#### Advanced File Logging Examples
+```rust
+// Nested directory creation (automatically created)
+let file_logger = FileLoggerBuilder::new()
+    .dir_path(Some("app/logs/2024".to_string()))
+    .log_format(FileLoggerFormat::TEXT);
+
+// Default directory (uses "logs" if not specified)
+let file_logger = FileLoggerBuilder::new()
+    .dir_path(None)  // Defaults to "logs" directory
+    .log_format(FileLoggerFormat::JSON);
 ```
 
 ### Logging Macros
@@ -127,16 +143,18 @@ error!("Failed to save data: {}", "Disk full");
 
 ### Full config struct settings
 ```rust
+let mut file_logger = FileLoggerBuilder::new();
+file_logger.enabled = true;                          // Enable file logging
+file_logger = file_logger
+    .dir_path(Some("app_logs".to_string()))          // Directory for log files
+    .log_format(FileLoggerFormat::TEXT);             // Format of the log files
+
 ConfigBuilder{
-    log_level: Some(lumelog::LogLevel::INFO),     // Log level for the logger.
-    log_in_release: true,                         // Enables or disables logging in release mode.
-    log_with_time: Some(true),                    // Enables or disables time-stamping in logs.
-    std: true,                                    // Enables or disables standard output logging.
-    file_logger_config: Some(FileLoggerBuilder{   // Configuration for file-based logging.,
-        enabled: true,                            // Enables or disables file-based logging.
-        path: Some("./my_app.log".to_string()),   // Path to the log file.
-        log_format: Some(FileLoggerFormat::TEXT), // Format of the log file.
-    })
+    log_level: Some(lumelog::LogLevel::INFO),        // Log level for the logger.
+    log_in_release: true,                            // Enables or disables logging in release mode.
+    log_with_time: Some(true),                       // Enables or disables time-stamping in logs.
+    std: true,                                       // Enables or disables standard output logging.
+    file_logger_config: Some(file_logger),           // Configuration for file-based logging.
 }
 ```
 
@@ -167,12 +185,19 @@ LumeLog is designed with performance and flexibility in mind:
 
 ### File Format Support
 ```rust
-// Text format (default)
+// Text format (default) - logs/app_20241019.log
 2023-10-18 14:30:25 INFO User login successful
 
-// JSON format  
+// JSON format - logs/app_20241019.json
 {"timestamp":"2023-10-18T14:30:25Z","level":"INFO","message":"User login successful"}
 ```
+
+### Directory Management Features
+- **Automatic Creation**: Nested directories are created automatically (`logs/app/2024/october`)
+- **Fallback Handling**: Empty or None paths default to "logs" directory
+- **Date-Based Files**: Log files include timestamps for organization
+- **Cross-Platform**: Works on Windows, macOS, and Linux file systems
+- **Permission Handling**: Graceful handling of permission errors
 
 ## 🎨 Console Output Examples
 
@@ -211,10 +236,10 @@ ConfigBuilder::new()
 
 **Q: File logging not working**
 ```rust
-// Solution: Ensure file logger is enabled
+// Solution: Ensure file logger is enabled and directory is specified
 let mut file_logger = FileLoggerBuilder::new();
 file_logger.enabled = true;  // Don't forget this!
-file_logger = file_logger.path("app.log".to_string());
+file_logger = file_logger.dir_path(Some("logs".to_string()));
 ```
 
 **Q: Configuration can't be changed after first setup**
@@ -228,20 +253,42 @@ after the first call to .build().
 
 LumeLog comes with a comprehensive test suite that ensures reliability and correctness across all features.
 
-### Running Tests
+### Test Suite Organization
 
-The project includes 28+ integration tests covering:
-- ✅ All logging macros (`info!`, `warn!`, `error!`, `debug!`, `trace!`)
-- ✅ Configuration builder patterns
-- ✅ File logging with different formats
-- ✅ Log level filtering
+The project includes **40+ integration tests** organized across multiple test files:
+
+#### **`tests/main.rs`** - Core API Tests (21 tests)
 - ✅ OnceCell single initialization behavior
+- ✅ Configuration builder patterns and validation  
+- ✅ Log level enumeration and ordering
+- ✅ File logger builder API testing
+- ✅ All logging macro functionality
 - ✅ Thread safety and global state management
-- ✅ Error handling and edge cases
+
+#### **`tests/file_logging.rs`** - File Logging Tests (10 tests)  
+- ✅ Basic file logging with directory creation
+- ✅ JSON and TEXT format validation
+- ✅ Log level filtering in file output
+- ✅ Formatted message interpolation
+- ✅ Append behavior and message ordering
+- ✅ Timestamp control (with/without timestamps)
+- ✅ Disabled file logging behavior
+
+#### **`tests/file_logging_advanced.rs`** - Advanced Tests (9 tests)
+- ✅ Nested directory creation (`logs/nested/deep/directory`)
+- ✅ Concurrent logging thread safety (5 threads × 10 messages)
+- ✅ High-volume logging performance (1000+ messages)
+- ✅ Long message handling (5000+ character strings)
+- ✅ Special characters and Unicode support (🚀 こんにちは α β)
+- ✅ Empty/None path handling with fallback behavior
+- ✅ JSON structure validation
+- ✅ FileLoggerBuilder edge cases and method chaining
+
+### Running Tests
 
 **Run tests using the Makefile:**
 ```bash
-make test                 # Run all tests (sequential for OnceCell safety)
+make test                 # Run all 40+ tests (sequential for OnceCell safety)
 make test-verbose         # Run tests with detailed output
 make test-integration     # Run integration tests only
 make test-coverage        # Generate coverage report (requires cargo-tarpaulin)
@@ -249,10 +296,27 @@ make test-coverage        # Generate coverage report (requires cargo-tarpaulin)
 
 **Or use cargo directly:**
 ```bash
-cargo test --test main -- --test-threads=1
+# Run all tests
+cargo test -- --test-threads=1
+
+# Run specific test files
+cargo test --test main -- --test-threads=1                    # Core API tests
+cargo test --test file_logging -- --test-threads=1            # File logging tests  
+cargo test --test file_logging_advanced -- --test-threads=1   # Advanced file tests
 ```
 
 > **Note:** Tests are run with `--test-threads=1` to ensure proper OnceCell behavior testing, as the global CONFIG can only be initialized once per process.
+
+### Test File Organization
+```
+tests/
+├── main.rs                    # Core API and configuration tests (21 tests)
+├── file_logging.rs           # Basic file logging functionality (10 tests) 
+├── file_logging_advanced.rs  # Advanced scenarios and edge cases (9 tests)
+└── README.md                 # Test documentation and usage guide
+```
+
+Each test file is self-contained with proper setup, execution, and cleanup phases.
 
 ## 🛠️ Development
 
@@ -290,28 +354,29 @@ make audit              # Security audit
 make info               # Show project information
 ```
 
-## 📈 Recent Updates (v0.1.5)
+## 📈 Recent Updates (v0.1.7)
 
 ### 🆕 What's New
-- **Comprehensive Test Suite**: Added 28+ integration tests covering all library functionality
-- **Development Makefile**: Included a feature-rich Makefile with 30+ commands for development workflow
-- **Enhanced Documentation**: Improved README with detailed usage examples and development guides
-- **Thread Safety Testing**: Verified OnceCell behavior and global configuration management
-- **CI/CD Ready**: Pre-commit hooks and CI check commands for automated testing
+- **Enhanced File Logging API**: Updated to use `dir_path` for automatic directory creation
+- **Comprehensive Test Suite**: Expanded to 40+ integration tests organized across 3 test files
+- **Advanced File Logging Tests**: Added support for nested directories, Unicode, and high-volume logging
+- **Improved Thread Safety**: Extensive concurrent logging tests with 5 threads × 10 messages each
+- **Performance Testing**: High-volume logging validation with 1000+ messages
+- **Edge Case Coverage**: Comprehensive testing of special characters, long messages, and error conditions
 
-### 🔧 Testing Infrastructure
-- **Sequential Test Execution**: Tests run with single thread to properly test OnceCell behavior
-- **File I/O Testing**: Temporary log files created and validated during tests
-- **Error Handling**: Comprehensive testing of edge cases and error conditions
-- **Behavior Verification**: Tests ensure single initialization constraint is enforced
-- **Cross-Platform**: Tests work on all supported Rust platforms
+### 🔧 Testing Infrastructure Improvements
+- **Organized Test Files**: Separated tests into logical files (`main.rs`, `file_logging.rs`, `file_logging_advanced.rs`)
+- **Advanced Scenarios**: Added tests for nested directory creation, concurrent access, and Unicode support
+- **Performance Validation**: Tests verify logging performance under high load
+- **Real-World Scenarios**: Tests simulate actual usage patterns with formatted messages and file operations
+- **Automatic Cleanup**: All tests properly clean up temporary directories and files
 
-### 🛠️ Developer Experience  
-- **Rich Makefile**: Color-coded output, organized command sections, and helpful aliases
-- **Quick Commands**: Single-letter aliases (`make t` for test, `make b` for build)
-- **Documentation Generation**: Automated doc building and opening
-- **Dependency Management**: Automated installation of development tools
-- **Git Integration**: Built-in git status and commit validation commands
+### 🛠️ API Enhancements  
+- **Directory-Based Logging**: Changed from single file to directory-based logging with `dir_path`
+- **Automatic Directory Creation**: Supports nested paths like `logs/app/2024/october`
+- **Fallback Behavior**: Defaults to "logs" directory when path is empty or None
+- **Enhanced Builder Pattern**: More intuitive FileLoggerBuilder configuration
+- **Better Error Handling**: Improved error messages and graceful degradation
 
 ## 🤝 Contributing
 
@@ -322,16 +387,17 @@ make info               # Show project information
 5. Push to the branch (`git push origin feature/amazing-feature`)
 6. Open a Pull Request
 
-## � Project Stats
+## 📊 Project Stats
 
 | Metric | Value |
 |--------|-------|
-| **Lines of Code** | ~600+ |
-| **Test Coverage** | 28+ integration tests |
+| **Lines of Code** | ~800+ |
+| **Test Coverage** | 40+ integration tests across 3 files |
 | **Makefile Commands** | 30+ development commands |
 | **Dependencies** | 3 (minimal footprint) |
 | **Rust Edition** | 2021 |
 | **MSRV** | 1.56+ |
+| **Test Categories** | Core API (21) + File Logging (19) |
 
 ## 🔗 Links
 

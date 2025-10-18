@@ -13,6 +13,8 @@
 //! 1. Build a configuration using `ConfigBuilder`.
 //! 2. Use macros for logging (`info!`, `debug!`, etc.).
 
+use std::path::Path;
+
 use once_cell::sync::OnceCell;
 
 #[macro_use]
@@ -48,14 +50,28 @@ pub enum FileLoggerFormat {
     TEXT
 }
 
+// Represents the clean up policy for log files.
+#[derive(Clone, Debug)]
+pub enum FileLoggerCleanUpPolicy {
+    /// Delete logs after a daily interval.
+    DAILY,
+    /// Delete logs after a weekly interval.
+    WEEKLY,
+    /// Delete logs after a monthly interval.
+    MONTHLY,
+}
+
 /// Builder for configuring a file logger.
+#[derive(Clone, Debug)]
 pub struct FileLoggerBuilder {
     /// Enables or disables file logging.
     pub enabled: bool,
     /// Path to the log file.
-    pub path: Option<String>,
+    pub dir_path: Option<String>,
     /// Format of the log file.
     pub log_format: Option<FileLoggerFormat>,
+    /// Clean up policy
+    pub clean_up_policy: Option<FileLoggerCleanUpPolicy>,
 }
 
 impl FileLoggerBuilder {
@@ -63,14 +79,30 @@ impl FileLoggerBuilder {
     pub fn new() -> FileLoggerBuilder {
         FileLoggerBuilder {
             enabled: false,
-            path: None,
-            log_format: Some(FileLoggerFormat::TEXT)
+            dir_path: None,
+            log_format: Some(FileLoggerFormat::TEXT),
+            clean_up_policy: None,
         }
     }
 
-    /// Sets the path for the log file.
-    pub fn path(mut self, path: String) -> FileLoggerBuilder {
-        self.path = Some(path);
+    /// Sets the directory path for the log files.
+    pub fn dir_path(mut self, dir_path: Option<String>) -> FileLoggerBuilder {
+        let dir_path = match dir_path {
+            Some(p) => p,
+            None => String::from("logs"),
+        };
+
+        // default dir path
+        if dir_path.trim().is_empty() {
+            self.dir_path = Some(String::from("logs"));
+            return self;
+        }
+
+        // create dir if not exists
+        std::fs::create_dir_all(&dir_path).unwrap_or(());
+
+        // set dir path
+        self.dir_path = Some(dir_path);
         self
     }
 
@@ -84,8 +116,9 @@ impl FileLoggerBuilder {
     pub fn build(self) -> Result<FileLogger, String> {
         Ok(FileLogger {
             enabled: self.enabled,
-            path: if self.path.is_none() {String::from("log.txt")} else {self.path.unwrap()},
-            log_format: if self.log_format.is_none() {FileLoggerFormat::TEXT} else {self.log_format.unwrap()}
+            dir_path: self.clone().dir_path(self.dir_path).dir_path.unwrap(),
+            log_format: if self.log_format.is_none() {FileLoggerFormat::TEXT} else {self.log_format.unwrap()},
+            clean_up_policy: self.clean_up_policy,
         })
     }
 }
@@ -96,9 +129,11 @@ pub struct FileLogger {
     /// Indicates whether file logging is enabled.
     enabled: bool,
     /// Path to the log file.
-    path: String,
+    dir_path: String,
     /// Format of the log file.
     log_format: FileLoggerFormat,
+    /// Clean up policy
+    clean_up_policy: Option<FileLoggerCleanUpPolicy>,
 }
 
 /// Builder for configuring the logging system.
@@ -120,7 +155,7 @@ pub struct ConfigBuilder {
 pub struct Config {
     /// Log level for the logger.
     log_level: LogLevel,
-
+    /// Whether logging is enabled in release mode.
     log_in_release: bool,
     /// Whether time-stamping is enabled.
     log_with_time: bool,
@@ -163,7 +198,7 @@ impl ConfigBuilder {
     }
 
     /// Builds the `Config` instance and sets it in the global `CONFIG`.
-    pub fn build(self) -> Result<Config, String>{
+    pub fn build(self) -> Result<(), String> {
         if CONFIG.get().is_some() {
             return Err(String::from("Config can be initialized only once."));
         }
@@ -188,7 +223,7 @@ impl ConfigBuilder {
                 },
         };
 
-        CONFIG.set(config.clone()).unwrap();
-        Ok(config)
+        CONFIG.set(config);
+        Ok(())
     }
 }

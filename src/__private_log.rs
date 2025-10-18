@@ -32,7 +32,30 @@ pub use std::{
     time::{Duration, SystemTime},
 };
 
-use crate::{Config, FileLogger, FileLoggerFormat, LogLevel, CONFIG};
+use crate::{Config, FileLogger, FileLoggerCleanUpPolicy, FileLoggerFormat, LogLevel, CONFIG};
+
+fn checks(level: &LogLevel) -> Result<(), ()> {
+    let config_ref: &Config = match CONFIG.get() {
+        Some(c) => c,
+        None => {
+            print!("[ FATAL ] LumaLog: Config has not been initialized!\n");
+            return Err(());
+        }
+    };
+
+    if !cfg!(debug_assertions) && config_ref.log_in_release == false {
+        return Err(());
+    }
+    if !cfg!(debug_assertions) && config_ref.log_in_release == true && level >= &LogLevel::DEBUG {
+        return Err(());
+    }
+
+    if level > &config_ref.log_level {
+        return Err(());
+    }
+
+    Ok(())
+}
 
 /// Logs a message at the specified log level.
 ///
@@ -55,14 +78,7 @@ pub fn log(level: LogLevel, message: &str) {
         }
     };
 
-    if !cfg!(debug_assertions) && config_ref.log_in_release == false {
-        return;
-    }
-    if !cfg!(debug_assertions) && config_ref.log_in_release == true && level >= LogLevel::DEBUG {
-        return;
-    }
-
-    if level > config_ref.log_level {
+    if checks(&level).is_err() {
         return;
     }
 
@@ -109,14 +125,7 @@ pub fn log_with_context(level: LogLevel, message: &str, file: &str, line: u32, m
         }
     };
 
-    if !cfg!(debug_assertions) && config_ref.log_in_release == false {
-        return;
-    }
-    if !cfg!(debug_assertions) && config_ref.log_in_release == true && level >= LogLevel::DEBUG {
-        return;
-    }
-
-    if level > config_ref.log_level {
+    if checks(&level).is_err() {
         return;
     }
 
@@ -243,6 +252,7 @@ fn formatter(
             }
 
             line_with_styles_builder.push(message.to_string());
+            line_builder.push(message.to_string());
         }
         FileLoggerFormat::JSON => {
             //TODO: now its empty implementation
@@ -277,12 +287,18 @@ fn formatter(
 /// # Returns
 /// `Ok(())` if the message was written successfully, or an error string if writing fails.
 fn file_log(config_ref: FileLogger, message: String) -> Result<(), String> {
+    // create file name with current date ISO 8601 format (YYYY-MM-DD)
+    let file_name = format!("{}.log", chrono::Utc::now().format("%Y-%m-%d"));
+    // create full path
+    let log_dir = config_ref.dir_path;
+    let full_path = format!("{}/{}", log_dir, file_name);
+
     let mut file = match OpenOptions::new()
         .write(true)
         .append(true)
         .create(true)
         .read(true)
-        .open(&config_ref.path)
+        .open(&full_path)
     {
         Ok(f) => f,
         Err(err) => return Err(err.to_string()),
@@ -295,5 +311,35 @@ fn file_log(config_ref: FileLogger, message: String) -> Result<(), String> {
         }
     };
 
+    // Clean old logs based on the clean up policy
+    clean_old_logs();
+
     Ok(())
+}
+
+fn clean_old_logs() {
+    let config = CONFIG.get().unwrap();
+    let dir_path = config.file_logger_config.dir_path.clone();
+
+    let now = SystemTime::now();
+    let retention_period = match config.file_logger_config.clean_up_policy {
+        Some(FileLoggerCleanUpPolicy::DAILY) => Duration::from_secs(86400),
+        Some(FileLoggerCleanUpPolicy::WEEKLY) => Duration::from_secs(604800),
+        Some(FileLoggerCleanUpPolicy::MONTHLY) => Duration::from_secs(2592000),
+        None => return,
+    };
+
+    if let Ok(entries) = std::fs::read_dir(&dir_path) {
+        for entry in entries {
+            if let Ok(entry) = entry {
+                if let Ok(metadata) = entry.metadata() {
+                    if let Ok(modified) = metadata.modified() {
+                        if now.duration_since(modified).unwrap_or_default() > retention_period {
+                            let _ = std::fs::remove_file(entry.path());
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

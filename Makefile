@@ -30,6 +30,16 @@ build-release: ## Build the project in release mode
 	@echo "$(BLUE)Building $(PROJECT_NAME) in release mode...$(NC)"
 	$(CARGO) build --release
 
+.PHONY: dev
+dev: ## Run the project in debug mode
+	@echo "$(BLUE)Running $(PROJECT_NAME) in debug mode...$(NC)"
+	$(CARGO) run
+
+.PHONY: watch
+watch: ## Watch for changes and rebuild
+	@echo "$(BLUE)Watching for changes...$(NC)"
+	$(CARGO) watch -x run
+
 .PHONY: check
 check: ## Check the project for errors without building
 	@echo "$(CYAN)Checking $(PROJECT_NAME) for errors...$(NC)"
