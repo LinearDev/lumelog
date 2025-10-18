@@ -60,7 +60,13 @@ macro_rules! error {
         );
     );
     ($message: expr) => (
-        $crate::__private_log::log($crate::LogLevel::ERROR, $message);
+        $crate::__private_log::log_with_context(
+            $crate::LogLevel::ERROR,
+            $message,
+            file!(),
+            line!(),
+            module_path!(),
+        );
     )
 }
 
@@ -136,6 +142,12 @@ macro_rules! trace {
     };
     // Simple message case
     ($message:expr) => {
-        $crate::__private_log::log($crate::LogLevel::TRACE, $message);
+        $crate::__private_log::log_with_context(
+            $crate::LogLevel::TRACE,
+            $message,
+            file!(),
+            line!(),
+            module_path!(),
+        );
     };
 }

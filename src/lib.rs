@@ -164,6 +164,10 @@ impl ConfigBuilder {
 
     /// Builds the `Config` instance and sets it in the global `CONFIG`.
     pub fn build(self) -> Result<Config, String>{
+        if CONFIG.get().is_some() {
+            return Err(String::from("Config can be initialized only once."));
+        }
+
         let config: Config = Config {
             log_level: if self.log_level.is_none() {
                     LogLevel::INFO

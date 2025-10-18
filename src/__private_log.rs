@@ -24,10 +24,13 @@
 //! debug!("Debugging variable: {:?}", some_variable);
 //! trace!("Tracing details.");
 //! ```
-use std::{fs::OpenOptions, io::Write};
 use colored::Colorize;
+use std::{fs::OpenOptions, io::Write};
 
-pub use std::{format_args, time::{Duration, SystemTime}};
+pub use std::{
+    format_args,
+    time::{Duration, SystemTime},
+};
 
 use crate::{Config, FileLogger, FileLoggerFormat, LogLevel, CONFIG};
 
@@ -51,8 +54,10 @@ pub fn log(level: LogLevel, message: &str) {
             return;
         }
     };
-    
-    if !cfg!(debug_assertions) && config_ref.log_in_release == false {return;}
+
+    if !cfg!(debug_assertions) && config_ref.log_in_release == false {
+        return;
+    }
     if !cfg!(debug_assertions) && config_ref.log_in_release == true && level >= LogLevel::DEBUG {
         return;
     }
@@ -60,24 +65,89 @@ pub fn log(level: LogLevel, message: &str) {
     if level > config_ref.log_level {
         return;
     }
-    
-    let (log_format_styled, log_format) = formatter(config_ref, level, message);
-    
+
+    let (log_format_styled, log_format) = formatter(
+        config_ref,
+        level,
+        message,
+        None,
+        None,
+        None,
+    );
+
     if config_ref.std {
         print!("{}\n", log_format_styled);
     }
 
     if config_ref.file_logger_config.enabled {
         match file_log(config_ref.file_logger_config.clone(), log_format) {
-            Ok(_) => {},
+            Ok(_) => {}
             Err(err) => {
                 print!(
-                    "{}\n", 
+                    "{}\n",
                     formatter(
                         config_ref,
                         LogLevel::ERROR,
-                        &format!("Can not save log information in file: {}", err)
-                    ).0
+                        &format!("Can not save log information in file: {}", err),
+                        None,
+                        None,
+                        None,
+                    )
+                    .0
+                );
+            }
+        };
+    }
+}
+
+pub fn log_with_context(level: LogLevel, message: &str, file: &str, line: u32, module_path: &str) {
+    let config_ref: &Config = match CONFIG.get() {
+        Some(c) => c,
+        None => {
+            print!("[ FATAL ] LumaLog: Config has not been initialized!\n");
+            return;
+        }
+    };
+
+    if !cfg!(debug_assertions) && config_ref.log_in_release == false {
+        return;
+    }
+    if !cfg!(debug_assertions) && config_ref.log_in_release == true && level >= LogLevel::DEBUG {
+        return;
+    }
+
+    if level > config_ref.log_level {
+        return;
+    }
+
+    let (log_format_styled, log_format) = formatter(
+        config_ref,
+        level,
+        message,
+        Some(file),
+        Some(line),
+        Some(module_path),
+    );
+
+    if config_ref.std {
+        print!("{}\n", log_format_styled);
+    }
+
+    if config_ref.file_logger_config.enabled {
+        match file_log(config_ref.file_logger_config.clone(), log_format) {
+            Ok(_) => {}
+            Err(err) => {
+                print!(
+                    "{}\n",
+                    formatter(
+                        config_ref,
+                        LogLevel::ERROR,
+                        &format!("Can not save log information in file: {}", err),
+                        Some(file),
+                        Some(line),
+                        Some(module_path),
+                    )
+                    .0,
                 );
             }
         };
@@ -120,11 +190,20 @@ fn style_level(level: LogLevel) -> String {
 /// # Returns
 /// A tuple of `(styled_time, plain_time)`.
 fn style_time() -> (String, String) {
-    let time: Duration = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap();
-    let time_format: Vec<String> = chrono::DateTime::from_timestamp_nanos(time.as_nanos() as i64).to_rfc3339().split(".").map(|s| s.to_string()).collect();
+    let time: Duration = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap();
+    let time_format: Vec<String> = chrono::DateTime::from_timestamp_nanos(time.as_nanos() as i64)
+        .to_rfc3339()
+        .split(".")
+        .map(|s| s.to_string())
+        .collect();
     let to_print: String = time_format[0].replace("T", " ").replace("-", "/");
 
-    (format!("{}", to_print).on_bright_black().to_string(), format!(" {} ", to_print).to_string())
+    (
+        format!("{}", to_print).on_bright_black().to_string(),
+        format!(" {} ", to_print).to_string(),
+    )
 }
 
 /// Formats the log message for console and file output.
@@ -136,36 +215,57 @@ fn style_time() -> (String, String) {
 ///
 /// # Returns
 /// A tuple of `(styled_message, plain_message)`.
-fn formatter(config_ref: &Config, level: LogLevel, message: &str) -> (String, String) {
+fn formatter(
+    config_ref: &Config,
+    level: LogLevel,
+    message: &str,
+    file: Option<&str>,
+    line: Option<u32>,
+    module_path: Option<&str>,
+) -> (String, String) {
+    let mut line_builder = Vec::<String>::with_capacity(6);
+    let mut line_with_styles_builder = Vec::<String>::with_capacity(6);
+
     match config_ref.file_logger_config.log_format {
         FileLoggerFormat::TEXT => {
             if config_ref.log_with_time {
-                return (
-                    format!("{} {} {}", style_time().0, style_level(level.clone()), message),
-                    format!("{} {:?} {}", style_time().1, level, message)
-                );
-            } else {
-                return (
-                    format!("{} {}", style_level(level.clone()), message),
-                    format!("{:?} {}", level, message)
-                );
+                line_with_styles_builder.push(style_time().0);
+                line_builder.push(style_time().1);
             }
-        },
+
+            line_with_styles_builder.push(style_level(level.clone()));
+            line_builder.push(format!("{:?}", level));
+
+            if let (Some(f), Some(l), Some(m)) = (file, line, module_path) {
+                line_with_styles_builder
+                    .push(format!("{}:{} [{}]", f, l, m).bright_black().to_string());
+                line_builder.push(format!("{}:{} [{}]", f, l, m));
+            }
+
+            line_with_styles_builder.push(message.to_string());
+        }
         FileLoggerFormat::JSON => {
             //TODO: now its empty implementation
             if config_ref.log_with_time {
                 return (
-                    format!("{} {} {}", style_time().0, style_level(level.clone()), message),
-                    format!("{} {:?} {}", style_time().1, level, message)
+                    format!(
+                        "{} {} {}",
+                        style_time().0,
+                        style_level(level.clone()),
+                        message
+                    ),
+                    format!("{} {:?} {}", style_time().1, level, message),
                 );
             } else {
                 return (
                     format!("{} {}", style_level(level.clone()), message),
-                    format!("{:?} {}", level, message)
+                    format!("{:?} {}", level, message),
                 );
             }
-        },
+        }
     }
+
+    return (line_with_styles_builder.join(" "), line_builder.join(" "));
 }
 
 /// Writes a log message to a file.
@@ -182,15 +282,14 @@ fn file_log(config_ref: FileLogger, message: String) -> Result<(), String> {
         .append(true)
         .create(true)
         .read(true)
-        .open(&config_ref.path) {
-            Ok(f) => f,
-            Err(err) => {
-                return Err(err.to_string())
-            }
-        };
+        .open(&config_ref.path)
+    {
+        Ok(f) => f,
+        Err(err) => return Err(err.to_string()),
+    };
 
     match file.write(format!("{}\n", message).as_bytes()) {
-        Ok(_) => {},
+        Ok(_) => {}
         Err(err) => {
             return Err(err.to_string());
         }
