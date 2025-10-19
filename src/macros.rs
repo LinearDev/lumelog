@@ -135,9 +135,12 @@ macro_rules! info {
 #[macro_export]
 macro_rules! error {
     ($message: expr, $($arg:tt)+) => (
-        $crate::__private_log::log(
+        $crate::__private_log::log_with_context(
             $crate::LogLevel::ERROR,
             format!($message, $($arg)+).as_str(),
+            file!(),
+            line!(),
+            module_path!(),
         );
     );
     ($message: expr) => (
@@ -327,9 +330,12 @@ macro_rules! debug {
 macro_rules! trace {
     // Formatted message case
     ($message:expr, $($arg:tt)+) => {
-        $crate::__private_log::log(
+        $crate::__private_log::log_with_context(
             $crate::LogLevel::TRACE,
             format!($message, $($arg)+).as_str(),
+            file!(),
+            line!(),
+            module_path!(),
         );
     };
     // Simple message case
