@@ -54,6 +54,8 @@
 //! - **Performance**: Minimal overhead after initialization
 //! - **Consistency**: Single configuration across the entire application
 
+use std::str::FromStr;
+
 use once_cell::sync::OnceCell;
 
 #[macro_use]
@@ -105,6 +107,21 @@ pub enum LogLevel {
     /// Very detailed tracing information for in-depth program flow analysis.
     /// Typically used for performance analysis and detailed debugging.
     TRACE
+}
+
+impl FromStr for LogLevel {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_uppercase().as_str() {
+            "ERROR" => Ok(LogLevel::ERROR),
+            "WARN" => Ok(LogLevel::WARN),
+            "INFO" => Ok(LogLevel::INFO),
+            "DEBUG" => Ok(LogLevel::DEBUG),
+            "TRACE" => Ok(LogLevel::TRACE),
+            _ => Err(format!("Invalid log level: {}", s)),
+        }
+    }
 }
 
 /// Represents the output format for file-based logging.

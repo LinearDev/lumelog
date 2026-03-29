@@ -7,11 +7,11 @@ repository = "https://github.com/LinearDev/lumelog"
 keywords = ["logging", "log", "debugging", "runtime-config", "structured-logging"]
 categories = ["development-tools", "development-tools::debugging"]
 readme = "README.md"
-version = "0.1.9"
+version = "0.2.0"
 edition = "2021"
 documentation = "https://docs.rs/lumelog/latest/lumelog/"
 
 [dependencies]
-chrono = "0.4.42"
-colored = "3.0.0"
-once_cell = "1.21.3"
+chrono = "0.4.44"
+colored = "3.1.1"
+once_cell = "1.21.4"
