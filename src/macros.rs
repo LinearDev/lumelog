@@ -81,15 +81,24 @@
 /// ```
 #[macro_export]
 macro_rules! info {
-    ($message: expr, $($arg:tt)+) => (
+    // Formatted message case
+    ($message:expr, $($arg:tt)+) => {
+        // The level is checked before the arguments are formatted: a dropped
+        // record must not cost a string.
+        if $crate::__private_log::enabled(&$crate::LogLevel::INFO) {
+            $crate::__private_log::log(
+                $crate::LogLevel::INFO,
+                ::std::format!($message, $($arg)+).as_str(),
+            );
+        }
+    };
+    // Simple message case — nothing to format, so nothing to pre-check
+    ($message:expr) => {
         $crate::__private_log::log(
             $crate::LogLevel::INFO,
-            format!($message, $($arg)+).as_str(),
+            $message,
         );
-    );
-    ($message: expr) => (
-        $crate::__private_log::log($crate::LogLevel::INFO, $message);
-    )
+    };
 }
 
 /// Logs an error message at `ERROR` level with optional context information.
@@ -128,22 +137,29 @@ macro_rules! info {
 /// ```
 ///
 /// # Output Example
+/// Both forms carry the call site — the macro always passes it.
 /// ```text
-/// ERROR main.rs:45 [myapp::auth] Database connection failed
-/// ERROR Failed to open configuration file: /etc/config.toml
+/// 2026-09-23T13:58:01Z ERROR src/main.rs:45 [myapp::auth] Database connection failed
+/// 2026-09-23T13:58:01Z ERROR src/config.rs:12 [myapp::config] Failed to open /etc/config.toml
 /// ```
 #[macro_export]
 macro_rules! error {
-    ($message: expr, $($arg:tt)+) => (
-        $crate::__private_log::log_with_context(
-            $crate::LogLevel::ERROR,
-            format!($message, $($arg)+).as_str(),
-            file!(),
-            line!(),
-            module_path!(),
-        );
-    );
-    ($message: expr) => (
+    // Formatted message case
+    ($message:expr, $($arg:tt)+) => {
+        // The level is checked before the arguments are formatted: a dropped
+        // record must not cost a string.
+        if $crate::__private_log::enabled(&$crate::LogLevel::ERROR) {
+            $crate::__private_log::log_with_context(
+                $crate::LogLevel::ERROR,
+                ::std::format!($message, $($arg)+).as_str(),
+                file!(),
+                line!(),
+                module_path!(),
+            );
+        }
+    };
+    // Simple message case — nothing to format, so nothing to pre-check
+    ($message:expr) => {
         $crate::__private_log::log_with_context(
             $crate::LogLevel::ERROR,
             $message,
@@ -151,7 +167,7 @@ macro_rules! error {
             line!(),
             module_path!(),
         );
-    )
+    };
 }
 
 /// Logs a warning message at `WARN` level.
@@ -192,17 +208,39 @@ macro_rules! error {
 /// let cache_size = 1024;
 /// warn!("Cache size ({} MB) exceeds recommended limit", cache_size);
 /// ```
+///
+/// # Output Example
+/// Like `error!` and `trace!`, a warning carries the call site: knowing where
+/// it fired is most of what makes it actionable.
+/// ```text
+/// 2026-09-23T13:58:01Z WARN src/cache.rs:71 [myapp::cache] Disk usage high: 89% of available space
+/// ```
 #[macro_export]
 macro_rules! warn {
-    ($message: expr, $($arg:tt)+) => (
-        $crate::__private_log::log(
+    // Formatted message case
+    ($message:expr, $($arg:tt)+) => {
+        // The level is checked before the arguments are formatted: a dropped
+        // record must not cost a string.
+        if $crate::__private_log::enabled(&$crate::LogLevel::WARN) {
+            $crate::__private_log::log_with_context(
+                $crate::LogLevel::WARN,
+                ::std::format!($message, $($arg)+).as_str(),
+                file!(),
+                line!(),
+                module_path!(),
+            );
+        }
+    };
+    // Simple message case — nothing to format, so nothing to pre-check
+    ($message:expr) => {
+        $crate::__private_log::log_with_context(
             $crate::LogLevel::WARN,
-            format!($message, $($arg)+).as_str(),
+            $message,
+            file!(),
+            line!(),
+            module_path!(),
         );
-    );
-    ($message: expr) => (
-        $crate::__private_log::log($crate::LogLevel::WARN, $message);
-    )
+    };
 }
 
 /// Logs a debug message at `DEBUG` level.
@@ -255,14 +293,21 @@ macro_rules! warn {
 macro_rules! debug {
     // Formatted message case
     ($message:expr, $($arg:tt)+) => {
+        // The level is checked before the arguments are formatted: a dropped
+        // record must not cost a string.
+        if $crate::__private_log::enabled(&$crate::LogLevel::DEBUG) {
+            $crate::__private_log::log(
+                $crate::LogLevel::DEBUG,
+                ::std::format!($message, $($arg)+).as_str(),
+            );
+        }
+    };
+    // Simple message case — nothing to format, so nothing to pre-check
+    ($message:expr) => {
         $crate::__private_log::log(
             $crate::LogLevel::DEBUG,
-            format!($message, $($arg)+).as_str(),
+            $message,
         );
-    };
-    // Simple message case
-    ($message:expr) => {
-        $crate::__private_log::log($crate::LogLevel::DEBUG, $message);
     };
 }
 
@@ -322,23 +367,28 @@ macro_rules! debug {
 /// ```
 ///
 /// # Output Example
+/// Both forms carry the call site — the macro always passes it.
 /// ```text
-/// TRACE main.rs:23 [myapp::network] Entering critical section
-/// TRACE Allocating buffer of 4096 bytes  
+/// 2026-09-23T13:58:01Z TRACE src/net.rs:23 [myapp::network] Entering critical section
+/// 2026-09-23T13:58:01Z TRACE src/buf.rs:88 [myapp::buffer] Allocating buffer of 4096 bytes
 /// ```
 #[macro_export]
 macro_rules! trace {
     // Formatted message case
     ($message:expr, $($arg:tt)+) => {
-        $crate::__private_log::log_with_context(
-            $crate::LogLevel::TRACE,
-            format!($message, $($arg)+).as_str(),
-            file!(),
-            line!(),
-            module_path!(),
-        );
+        // The level is checked before the arguments are formatted: a dropped
+        // record must not cost a string.
+        if $crate::__private_log::enabled(&$crate::LogLevel::TRACE) {
+            $crate::__private_log::log_with_context(
+                $crate::LogLevel::TRACE,
+                ::std::format!($message, $($arg)+).as_str(),
+                file!(),
+                line!(),
+                module_path!(),
+            );
+        }
     };
-    // Simple message case
+    // Simple message case — nothing to format, so nothing to pre-check
     ($message:expr) => {
         $crate::__private_log::log_with_context(
             $crate::LogLevel::TRACE,

@@ -46,7 +46,7 @@ Add `lumelog` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-lumelog = "0.1.6"
+lumelog = "1.0"
 ```
 
 Then, include it in your code:
@@ -89,7 +89,7 @@ You can customize LumeLog using the ConfigBuilder. Here’s what you can configu
 Example:
 ```rust
 let config = ConfigBuilder::new()
-    .log_level(Some(LogLevel::DEBUG)) // Log all messages down to DEBUG
+    .level(LogLevel::DEBUG) // Log all messages down to DEBUG
     .build()
     .unwrap();
 ```
@@ -100,14 +100,13 @@ Enable file logging with automatic directory creation and specify format:
 ```rust
 use lumelog::{FileLoggerBuilder, FileLoggerFormat};
 
-let mut file_logger = FileLoggerBuilder::new();
-file_logger.enabled = true;  // Enable file logging
-file_logger = file_logger
-    .dir_path(Some("logs".to_string()))      // Specify directory (creates if needed)
-    .log_format(FileLoggerFormat::JSON);     // Set file format to JSON
+let file_logger = FileLoggerBuilder::new()
+    .enabled(true)
+    .dir_path("logs")      // Specify directory (creates if needed)
+    .format(FileLoggerFormat::JSON);     // Set file format to JSON
 
 let config = ConfigBuilder::new()
-    .file_logger_config(Some(file_logger))
+    .file_logger(file_logger)
     .build()
     .unwrap();
 ```
@@ -116,13 +115,13 @@ let config = ConfigBuilder::new()
 ```rust
 // Nested directory creation (automatically created)
 let file_logger = FileLoggerBuilder::new()
-    .dir_path(Some("app/logs/2024".to_string()))
-    .log_format(FileLoggerFormat::TEXT);
+    .dir_path("app/logs/2024")
+    .format(FileLoggerFormat::TEXT);
 
 // Default directory (uses "logs" if not specified)
 let file_logger = FileLoggerBuilder::new()
     .dir_path(None)  // Defaults to "logs" directory
-    .log_format(FileLoggerFormat::JSON);
+    .format(FileLoggerFormat::JSON);
 ```
 
 ### Logging Macros
@@ -143,11 +142,10 @@ error!("Failed to save data: {}", "Disk full");
 
 ### Full config struct settings
 ```rust
-let mut file_logger = FileLoggerBuilder::new();
-file_logger.enabled = true;                          // Enable file logging
-file_logger = file_logger
-    .dir_path(Some("app_logs".to_string()))          // Directory for log files
-    .log_format(FileLoggerFormat::TEXT);             // Format of the log files
+let file_logger = FileLoggerBuilder::new()
+    .enabled(true)
+    .dir_path("app_logs")          // Directory for log files
+    .format(FileLoggerFormat::TEXT);             // Format of the log files
 
 ConfigBuilder{
     log_level: Some(lumelog::LogLevel::INFO),        // Log level for the logger.
@@ -184,16 +182,48 @@ LumeLog is designed with performance and flexibility in mind:
 - **Conditional Compilation**: Debug vs release mode optimizations
 
 ### File Format Support
-```rust
-// Text format (default) - logs/app_20241019.log
-2023-10-18 14:30:25 INFO User login successful
 
-// JSON format - logs/app_20241019.json
-{"timestamp":"2023-10-18T14:30:25Z","level":"INFO","message":"User login successful"}
+Files are named by UTC date — `logs/2026-09-23.log` — whichever format is set.
+
+```text
+// TEXT: one line per record, timestamps in RFC 3339
+2026-09-23T14:07:29Z INFO service started on port 8080
+2026-09-23T14:07:29Z ERROR src/upstream.rs:53 [app::upstream] connection reset
 ```
 
+```json
+// JSON: one object per record. `file`, `line` and `module` are present when
+// the macro captures them — error!, warn! and trace! do.
+{"time":"2026-09-23T14:07:29Z","level":"INFO","message":"service started on port 8080"}
+{"time":"2026-09-23T14:07:29Z","level":"ERROR","message":"connection reset","file":"src/upstream.rs","line":53,"module":"app::upstream"}
+```
+
+A message containing a newline stays one record in JSON: the newline is escaped
+rather than written raw, so a log shipper still reads one line as one record.
+
+### Contextual fields
+
+Register a provider and every record carries the pairs it returns — as
+top-level fields in JSON, appended `key=value` to the text line:
+
+```rust
+lumelog::set_context_provider(Box::new(|| {
+    vec![("request_id".to_string(), current_request_id())]
+}))
+.expect("no provider registered yet");
+```
+
+```json
+{"time":"2026-09-23T14:07:29Z","level":"INFO","message":"request finished","request_id":"7f3c"}
+```
+
+The closure runs once per record that passes the level check, so keep it cheap.
+Keys the formatter writes itself (`time`, `level`, `message`, `file`, `line`,
+`module`) are skipped. A provider that logs will not recurse — the inner record
+is written without context.
+
 ### Directory Management Features
-- **Automatic Creation**: Nested directories are created automatically (`logs/app/2024/october`)
+- **Creation on build**: nested directories are created by `FileLoggerBuilder::build()`, which returns `Err` if the path is unusable — so an unwritable directory surfaces at startup instead of once per log line
 - **Fallback Handling**: Empty or None paths default to "logs" directory
 - **Date-Based Files**: Log files include timestamps for organization
 - **Cross-Platform**: Works on Windows, macOS, and Linux file systems
@@ -238,8 +268,8 @@ ConfigBuilder::new()
 ```rust
 // Solution: Ensure file logger is enabled and directory is specified
 let mut file_logger = FileLoggerBuilder::new();
-file_logger.enabled = true;  // Don't forget this!
-file_logger = file_logger.dir_path(Some("logs".to_string()));
+.enabled(true)  // Don't forget this!
+file_logger = file_logger.dir_path("logs");
 ```
 
 **Q: Configuration can't be changed after first setup**
@@ -354,29 +384,22 @@ make audit              # Security audit
 make info               # Show project information
 ```
 
-## 📈 Recent Updates (v0.1.7)
+## 📈 What's new in 1.0.0
 
-### 🆕 What's New
-- **Enhanced File Logging API**: Updated to use `dir_path` for automatic directory creation
-- **Comprehensive Test Suite**: Expanded to 40+ integration tests organized across 3 test files
-- **Advanced File Logging Tests**: Added support for nested directories, Unicode, and high-volume logging
-- **Improved Thread Safety**: Extensive concurrent logging tests with 5 threads × 10 messages each
-- **Performance Testing**: High-volume logging validation with 1000+ messages
-- **Edge Case Coverage**: Comprehensive testing of special characters, long messages, and error conditions
+### Added
+- **`set_context_provider`**: attach key/value pairs — a trace id, a request id — to every record without touching a single call site.
+- **Real JSON output**: `FileLoggerFormat::JSON` used to emit the same text as `TEXT`. It now writes one object per record, with hand-written RFC 8259 escaping and no extra dependency.
+- **Call site in `warn!`**: alongside `error!` and `trace!`.
 
-### 🔧 Testing Infrastructure Improvements
-- **Organized Test Files**: Separated tests into logical files (`main.rs`, `file_logging.rs`, `file_logging_advanced.rs`)
-- **Advanced Scenarios**: Added tests for nested directory creation, concurrent access, and Unicode support
-- **Performance Validation**: Tests verify logging performance under high load
-- **Real-World Scenarios**: Tests simulate actual usage patterns with formatted messages and file operations
-- **Automatic Cleanup**: All tests properly clean up temporary directories and files
+### Changed
+- **Timestamps are RFC 3339** (`2026-09-23T14:07:29Z`) instead of `2026/09/23 14:07:29`, which carried no zone at all.
+- **`dir_path()` no longer touches the disk.** The directory is created by `build()`, which reports failure instead of swallowing it.
+- **`ConfigBuilder::build()` returns `Err` on a repeated initialization** rather than panicking on a race between two threads.
 
-### 🛠️ API Enhancements  
-- **Directory-Based Logging**: Changed from single file to directory-based logging with `dir_path`
-- **Automatic Directory Creation**: Supports nested paths like `logs/app/2024/october`
-- **Fallback Behavior**: Defaults to "logs" directory when path is empty or None
-- **Enhanced Builder Pattern**: More intuitive FileLoggerBuilder configuration
-- **Better Error Handling**: Improved error messages and graceful degradation
+### Fixed
+- A short write could silently truncate a line (`write` instead of `write_all`).
+- The retention sweep scanned the log directory on *every* record; it now runs once a day.
+- Macros formatted their arguments before checking the level, so a dropped record still paid for its string.
 
 ## 🤝 Contributing
 

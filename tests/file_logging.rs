@@ -6,6 +6,8 @@ use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 
+mod common;
+
 // Mutex to ensure tests that modify global CONFIG run one at a time
 static TEST_MUTEX: Mutex<()> = Mutex::new(());
 
@@ -23,16 +25,15 @@ fn test_basic_file_logging() {
     let _guard = acquire_test_lock();
     
     // Clean up any existing test files
-    let _ = fs::remove_dir_all("test_basic_logs");
+    let _logs_test_basic_logs = common::TempLogDir::new("test_basic_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(Some("test_basic_logs".to_string()));
+    let mut file_logger_builder = FileLoggerBuilder::new().enabled(true);
+    file_logger_builder = file_logger_builder.dir_path("test_basic_logs");
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .std(false) // Disable console output for testing
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .console(false) // Disable console output for testing
+        .file_logger(file_logger_builder)
         .build();
     
     // Only proceed if we successfully configured logging
@@ -84,7 +85,6 @@ fn test_basic_file_logging() {
     }
     
     // Clean up
-    let _ = fs::remove_dir_all("test_basic_logs");
 }
 
 /// Test file logging with JSON format
@@ -92,18 +92,17 @@ fn test_basic_file_logging() {
 fn test_json_file_logging() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_json_logs");
+    let _logs_test_json_logs = common::TempLogDir::new("test_json_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder
-        .dir_path(Some("test_json_logs".to_string()))
-        .log_format(FileLoggerFormat::JSON);
+    let file_logger_builder = FileLoggerBuilder::new()
+        .enabled(true)
+        .dir_path("test_json_logs")
+        .format(FileLoggerFormat::JSON);
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -148,7 +147,6 @@ fn test_json_file_logging() {
         println!("Skipping JSON test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_json_logs");
 }
 
 /// Test file logging with text format (explicit)
@@ -156,18 +154,17 @@ fn test_json_file_logging() {
 fn test_text_file_logging() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_text_logs");
+    let _logs_test_text_logs = common::TempLogDir::new("test_text_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder
-        .dir_path(Some("test_text_logs".to_string()))
-        .log_format(FileLoggerFormat::TEXT);
+    let file_logger_builder = FileLoggerBuilder::new()
+        .enabled(true)
+        .dir_path("test_text_logs")
+        .format(FileLoggerFormat::TEXT);
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::DEBUG))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::DEBUG)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -214,7 +211,6 @@ fn test_text_file_logging() {
         println!("Skipping text test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_text_logs");
 }
 
 /// Test file logging with different log levels and filtering
@@ -222,17 +218,15 @@ fn test_text_file_logging() {
 fn test_file_logging_level_filtering() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_filter_logs");
+    let _logs_test_filter_logs = common::TempLogDir::new("test_filter_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(Some("test_filter_logs".to_string()));
+    let file_logger_builder = FileLoggerBuilder::new().enabled(true).dir_path("test_filter_logs");
     
     // Set log level to WARN - should only log ERROR and WARN
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::WARN))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::WARN)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -277,7 +271,6 @@ fn test_file_logging_level_filtering() {
         println!("Skipping filter test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_filter_logs");
 }
 
 /// Test file logging with formatted messages
@@ -285,16 +278,14 @@ fn test_file_logging_level_filtering() {
 fn test_file_logging_formatted_messages() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_formatted_logs");
+    let _logs_test_formatted_logs = common::TempLogDir::new("test_formatted_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(Some("test_formatted_logs".to_string()));
+    let file_logger_builder = FileLoggerBuilder::new().enabled(true).dir_path("test_formatted_logs");
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::TRACE))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::TRACE)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -342,7 +333,6 @@ fn test_file_logging_formatted_messages() {
         println!("Skipping formatted test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_formatted_logs");
 }
 
 /// Test file logging with multiple file writes (append behavior)
@@ -350,16 +340,14 @@ fn test_file_logging_formatted_messages() {
 fn test_file_logging_append_behavior() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_append_logs");
+    let _logs_test_append_logs = common::TempLogDir::new("test_append_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(Some("test_append_logs".to_string()));
+    let file_logger_builder = FileLoggerBuilder::new().enabled(true).dir_path("test_append_logs");
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -411,7 +399,6 @@ fn test_file_logging_append_behavior() {
         println!("Skipping append test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_append_logs");
 }
 
 /// Test file logging when disabled
@@ -419,16 +406,16 @@ fn test_file_logging_append_behavior() {
 fn test_file_logging_disabled() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_disabled_logs");
+    let _logs_test_disabled_logs = common::TempLogDir::new("test_disabled_logs");
     
     let mut file_logger_builder = FileLoggerBuilder::new();
     // Keep file_logger_builder.enabled = false (default)
-    file_logger_builder = file_logger_builder.dir_path(Some("test_disabled_logs".to_string()));
+    file_logger_builder = file_logger_builder.dir_path("test_disabled_logs");
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -451,7 +438,6 @@ fn test_file_logging_disabled() {
         println!("Skipping disabled test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_disabled_logs");
 }
 
 /// Test all logging macros with file output
@@ -459,16 +445,14 @@ fn test_file_logging_disabled() {
 fn test_logging_macros_with_file_output() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_macro_logs");
+    let _logs_test_macro_logs = common::TempLogDir::new("test_macro_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(Some("test_macro_logs".to_string()));
+    let file_logger_builder = FileLoggerBuilder::new().enabled(true).dir_path("test_macro_logs");
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::TRACE))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::TRACE)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -526,7 +510,6 @@ fn test_logging_macros_with_file_output() {
         println!("Skipping macro test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_macro_logs");
 }
 
 /// Test file logging with timestamps
@@ -534,17 +517,15 @@ fn test_logging_macros_with_file_output() {
 fn test_file_logging_with_timestamps() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_timestamp_logs");
+    let _logs_test_timestamp_logs = common::TempLogDir::new("test_timestamp_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(Some("test_timestamp_logs".to_string()));
+    let file_logger_builder = FileLoggerBuilder::new().enabled(true).dir_path("test_timestamp_logs");
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .log_with_time(Some(true))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .with_time(true)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -583,7 +564,6 @@ fn test_file_logging_with_timestamps() {
         println!("Skipping timestamp test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_timestamp_logs");
 }
 
 /// Test file logging without timestamps
@@ -591,17 +571,15 @@ fn test_file_logging_with_timestamps() {
 fn test_file_logging_without_timestamps() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_no_timestamp_logs");
+    let _logs_test_no_timestamp_logs = common::TempLogDir::new("test_no_timestamp_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(Some("test_no_timestamp_logs".to_string()));
+    let file_logger_builder = FileLoggerBuilder::new().enabled(true).dir_path("test_no_timestamp_logs");
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .log_with_time(Some(false))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .with_time(false)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -637,5 +615,4 @@ fn test_file_logging_without_timestamps() {
         println!("Skipping no timestamp test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_no_timestamp_logs");
 }

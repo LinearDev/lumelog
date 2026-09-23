@@ -25,15 +25,15 @@ fn test_a_config_once_cell_behavior() {
     // We'll try to build two different configs in sequence
     
     let config1_result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::ERROR))
-        .log_with_time(Some(false))
-        .std(false)
+        .level(LogLevel::ERROR)
+        .with_time(false)
+        .console(false)
         .build();
     
     let config2_result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::DEBUG))
-        .log_with_time(Some(true))
-        .std(true)
+        .level(LogLevel::DEBUG)
+        .with_time(true)
+        .console(true)
         .build();
     
     // Test the OnceCell behavior:
@@ -101,26 +101,31 @@ fn test_file_logger_format() {
 
 #[test]
 fn test_file_logger_builder_new() {
-    let builder = FileLoggerBuilder::new();
-    assert_eq!(builder.enabled, false);
-    assert_eq!(builder.dir_path, None);
-    assert!(matches!(builder.log_format, Some(FileLoggerFormat::TEXT)));
+    // Fields are private, so the defaults are checked through Debug — the
+    // surface a user of the crate can actually see.
+    let shown = format!("{:?}", FileLoggerBuilder::new());
+
+    assert!(shown.contains("enabled: false"), "{shown}");
+    assert!(shown.contains(r#"dir_path: "logs""#), "{shown}");
+    assert!(shown.contains("log_format: TEXT"), "{shown}");
+    assert!(shown.contains("clean_up_policy: None"), "{shown}");
 }
 
 #[test]
 fn test_file_logger_builder_dir_path() {
-    let builder = FileLoggerBuilder::new()
-        .dir_path(Some("custom_log_dir".to_string()));
-    
-    assert_eq!(builder.dir_path, Some("custom_log_dir".to_string()));
+    let shown = format!("{:?}", FileLoggerBuilder::new().dir_path("custom_log_dir"));
+    assert!(shown.contains(r#"dir_path: "custom_log_dir""#), "{shown}");
+
+    // An empty path falls back to the default instead of writing to the
+    // current directory.
+    let shown = format!("{:?}", FileLoggerBuilder::new().dir_path("   "));
+    assert!(shown.contains(r#"dir_path: "logs""#), "{shown}");
 }
 
 #[test]
 fn test_file_logger_builder_log_format() {
-    let builder = FileLoggerBuilder::new()
-        .log_format(FileLoggerFormat::JSON);
-    
-    assert!(matches!(builder.log_format, Some(FileLoggerFormat::JSON)));
+    let shown = format!("{:?}", FileLoggerBuilder::new().format(FileLoggerFormat::JSON));
+    assert!(shown.contains("log_format: JSON"), "{shown}");
 }
 
 #[test]
@@ -135,7 +140,7 @@ fn test_file_logger_builder_build_default() {
 #[test]
 fn test_file_logger_builder_build_with_custom_dir_path() {
     let builder = FileLoggerBuilder::new()
-        .dir_path(Some("custom_logs".to_string()));
+        .dir_path("custom_logs");
     let result = builder.build();
     
     // Just test that it builds successfully with custom directory path
@@ -145,7 +150,7 @@ fn test_file_logger_builder_build_with_custom_dir_path() {
 #[test]
 fn test_file_logger_builder_build_with_json_format() {
     let builder = FileLoggerBuilder::new()
-        .log_format(FileLoggerFormat::JSON);
+        .format(FileLoggerFormat::JSON);
     let result = builder.build();
     
     // Just test that it builds successfully with JSON format
@@ -154,58 +159,50 @@ fn test_file_logger_builder_build_with_json_format() {
 
 #[test]
 fn test_config_builder_new() {
-    let builder = ConfigBuilder::new();
-    
-    assert!(matches!(builder.log_level, Some(LogLevel::INFO)));
-    assert_eq!(builder.log_in_release, false);
-    assert_eq!(builder.log_with_time, Some(true));
-    assert_eq!(builder.std, true);
-    assert!(builder.file_logger_config.is_none());
+    let shown = format!("{:?}", ConfigBuilder::new());
+
+    assert!(shown.contains("log_level: INFO"), "{shown}");
+    assert!(shown.contains("log_in_release: false"), "{shown}");
+    assert!(shown.contains("log_with_time: true"), "{shown}");
+    assert!(shown.contains("std: true"), "{shown}");
+    assert!(shown.contains("file_logger_config: None"), "{shown}");
 }
 
 #[test]
 fn test_config_builder_log_level() {
-    let builder = ConfigBuilder::new()
-        .log_level(Some(LogLevel::DEBUG));
-    
-    assert!(matches!(builder.log_level, Some(LogLevel::DEBUG)));
-    
-    let builder_none = ConfigBuilder::new()
-        .log_level(None);
-    
-    assert!(builder_none.log_level.is_none());
+    let shown = format!("{:?}", ConfigBuilder::new().level(LogLevel::DEBUG));
+    assert!(shown.contains("log_level: DEBUG"), "{shown}");
 }
 
 #[test]
 fn test_config_builder_log_with_time() {
-    let builder = ConfigBuilder::new()
-        .log_with_time(Some(false));
-    
-    assert_eq!(builder.log_with_time, Some(false));
-    
-    let builder_none = ConfigBuilder::new()
-        .log_with_time(None);
-    
-    assert!(builder_none.log_with_time.is_none());
+    let shown = format!("{:?}", ConfigBuilder::new().with_time(false));
+    assert!(shown.contains("log_with_time: false"), "{shown}");
 }
 
 #[test]
 fn test_config_builder_std() {
-    let builder = ConfigBuilder::new()
-        .std(false);
-    
-    assert_eq!(builder.std, false);
+    let shown = format!("{:?}", ConfigBuilder::new().console(false));
+    assert!(shown.contains("std: false"), "{shown}");
+}
+
+/// `in_release` had no setter before 1.0 — the only way in was a struct
+/// literal, which skipped every default the builder applies.
+#[test]
+fn test_config_builder_in_release() {
+    let shown = format!("{:?}", ConfigBuilder::new().in_release(true));
+    assert!(shown.contains("log_in_release: true"), "{shown}");
 }
 
 #[test]
 fn test_config_builder_file_logger_config() {
     let file_logger_builder = FileLoggerBuilder::new()
-        .dir_path(Some("test_logs".to_string()));
+        .dir_path("test_logs");
     
-    let builder = ConfigBuilder::new()
-        .file_logger_config(Some(file_logger_builder));
-    
-    assert!(builder.file_logger_config.is_some());
+    let shown = format!("{:?}", ConfigBuilder::new().file_logger(file_logger_builder));
+
+    assert!(shown.contains("file_logger_config: Some"), "{shown}");
+    assert!(shown.contains(r#"dir_path: "test_logs""#), "{shown}");
 }
 
 #[test]
@@ -222,31 +219,16 @@ fn test_config_builder_build_default() {
 }
 
 #[test]
-fn test_config_builder_build_with_none_values() {
-    let result = ConfigBuilder::new()
-        .log_level(None)
-        .log_with_time(None)
-        .file_logger_config(None)
-        .build();
-    
-    // Result may be Ok or Err depending on whether CONFIG is already set
-    match result {
-        Ok(_) => println!("Config with None values built successfully"),
-        Err(_) => println!("Config was already initialized - expected behavior"),
-    }
-}
-
-#[test]
 fn test_config_builder_build_with_custom_values() {
     let file_logger_builder = FileLoggerBuilder::new()
-        .dir_path(Some("custom_logs".to_string()))
-        .log_format(FileLoggerFormat::JSON);
+        .dir_path("custom_logs")
+        .format(FileLoggerFormat::JSON);
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::DEBUG))
-        .log_with_time(Some(false))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::DEBUG)
+        .with_time(false)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     // Result may be Ok or Err depending on whether CONFIG is already set
@@ -263,8 +245,8 @@ fn test_basic_logging_macros() {
     
     // Try to initialize config for testing - if it fails due to already being set, that's okay
     let _result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::TRACE))
-        .std(false) // Disable std output for testing
+        .level(LogLevel::TRACE)
+        .console(false) // Disable std output for testing
         .build();
     // Don't panic if config is already set - just continue with existing config
     
@@ -302,14 +284,14 @@ fn test_config_single_initialization() {
     
     // First config initialization - should succeed
     let config1 = ConfigBuilder::new()
-        .log_level(Some(LogLevel::ERROR))
-        .std(false)
+        .level(LogLevel::ERROR)
+        .console(false)
         .build();
     
     // Second config initialization - should fail because OnceCell is already set
     let config2 = ConfigBuilder::new()
-        .log_level(Some(LogLevel::DEBUG))
-        .std(false)
+        .level(LogLevel::DEBUG)
+        .console(false)
         .build();
     
     // The behavior depends on whether this is the first test to run or not
@@ -344,13 +326,13 @@ fn test_config_reinitialization() {
     
     // First config
     let config1 = ConfigBuilder::new()
-        .log_level(Some(LogLevel::ERROR))
+        .level(LogLevel::ERROR)
         .build();
     
     // First build might succeed or fail depending on test order
     // Second config build should gracefully handle the case where config is already set
     let config2 = ConfigBuilder::new()
-        .log_level(Some(LogLevel::DEBUG))
+        .level(LogLevel::DEBUG)
         .build();
     
     // With OnceCell, once CONFIG is set, subsequent attempts will fail

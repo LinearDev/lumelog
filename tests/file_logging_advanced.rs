@@ -6,6 +6,8 @@ use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 
+mod common;
+
 // Mutex to ensure tests that modify global CONFIG run one at a time
 static TEST_MUTEX: Mutex<()> = Mutex::new(());
 
@@ -23,16 +25,15 @@ fn test_nested_directory_creation() {
     let _guard = acquire_test_lock();
     
     let nested_path = "test_logs/nested/deep/directory";
-    let _ = fs::remove_dir_all("test_logs");
+    let _logs_test_logs = common::TempLogDir::new("test_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(Some(nested_path.to_string()));
+    let mut file_logger_builder = FileLoggerBuilder::new().enabled(true);
+    file_logger_builder = file_logger_builder.dir_path(nested_path.to_string());
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -54,7 +55,6 @@ fn test_nested_directory_creation() {
         println!("Skipping nested directory test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_logs");
 }
 
 /// Test empty directory path handling
@@ -62,16 +62,14 @@ fn test_nested_directory_creation() {
 fn test_empty_directory_path() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("logs"); // Default fallback directory
+    let _logs_logs = common::TempLogDir::new("logs"); // Default fallback directory
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(Some("".to_string())); // Empty string should default to "logs"
+    let file_logger_builder = FileLoggerBuilder::new().enabled(true).dir_path(""); // Empty string should default to "logs"
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -87,7 +85,6 @@ fn test_empty_directory_path() {
         println!("Skipping empty path test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("logs");
 }
 
 /// Test None directory path handling
@@ -95,16 +92,15 @@ fn test_empty_directory_path() {
 fn test_none_directory_path() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("logs"); // Default fallback directory
+    let _logs_logs = common::TempLogDir::new("logs"); // Default fallback directory
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(None); // None should default to "logs"
+    // Not calling dir_path at all is what now means "use the default".
+    let file_logger_builder = FileLoggerBuilder::new().enabled(true);
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -120,7 +116,6 @@ fn test_none_directory_path() {
         println!("Skipping None path test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("logs");
 }
 
 /// Test concurrent logging behavior (thread safety)
@@ -128,16 +123,14 @@ fn test_none_directory_path() {
 fn test_concurrent_file_logging() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_concurrent_logs");
+    let _logs_test_concurrent_logs = common::TempLogDir::new("test_concurrent_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(Some("test_concurrent_logs".to_string()));
+    let file_logger_builder = FileLoggerBuilder::new().enabled(true).dir_path("test_concurrent_logs");
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -191,7 +184,6 @@ fn test_concurrent_file_logging() {
         println!("Skipping concurrent test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_concurrent_logs");
 }
 
 /// Test file logging with very long messages
@@ -199,16 +191,14 @@ fn test_concurrent_file_logging() {
 fn test_long_message_logging() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_long_logs");
+    let _logs_test_long_logs = common::TempLogDir::new("test_long_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(Some("test_long_logs".to_string()));
+    let file_logger_builder = FileLoggerBuilder::new().enabled(true).dir_path("test_long_logs");
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -248,7 +238,6 @@ fn test_long_message_logging() {
         println!("Skipping long message test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_long_logs");
 }
 
 /// Test special characters and unicode in log messages
@@ -256,16 +245,14 @@ fn test_long_message_logging() {
 fn test_special_characters_logging() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_special_logs");
+    let _logs_test_special_logs = common::TempLogDir::new("test_special_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(Some("test_special_logs".to_string()));
+    let file_logger_builder = FileLoggerBuilder::new().enabled(true).dir_path("test_special_logs");
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -307,7 +294,6 @@ fn test_special_characters_logging() {
         println!("Skipping special character test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_special_logs");
 }
 
 /// Test file logging performance with many messages
@@ -315,16 +301,14 @@ fn test_special_characters_logging() {
 fn test_high_volume_logging() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_volume_logs");
+    let _logs_test_volume_logs = common::TempLogDir::new("test_volume_logs");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder.dir_path(Some("test_volume_logs".to_string()));
+    let file_logger_builder = FileLoggerBuilder::new().enabled(true).dir_path("test_volume_logs");
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -365,7 +349,6 @@ fn test_high_volume_logging() {
         println!("Skipping volume test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_volume_logs");
 }
 
 /// Test JSON format structure validation
@@ -373,19 +356,18 @@ fn test_high_volume_logging() {
 fn test_json_format_structure() {
     let _guard = acquire_test_lock();
     
-    let _ = fs::remove_dir_all("test_json_structure");
+    let _logs_test_json_structure = common::TempLogDir::new("test_json_structure");
     
-    let mut file_logger_builder = FileLoggerBuilder::new();
-    file_logger_builder.enabled = true;
-    file_logger_builder = file_logger_builder
-        .dir_path(Some("test_json_structure".to_string()))
-        .log_format(FileLoggerFormat::JSON);
+    let file_logger_builder = FileLoggerBuilder::new()
+        .enabled(true)
+        .dir_path("test_json_structure")
+        .format(FileLoggerFormat::JSON);
     
     let result = ConfigBuilder::new()
-        .log_level(Some(LogLevel::INFO))
-        .log_with_time(Some(true))
-        .std(false)
-        .file_logger_config(Some(file_logger_builder))
+        .level(LogLevel::INFO)
+        .with_time(true)
+        .console(false)
+        .file_logger(file_logger_builder)
         .build();
     
     if result.is_ok() {
@@ -423,7 +405,6 @@ fn test_json_format_structure() {
         println!("Skipping JSON structure test - CONFIG already initialized");
     }
     
-    let _ = fs::remove_dir_all("test_json_structure");
 }
 
 /// Test file logging builder edge cases
@@ -432,8 +413,8 @@ fn test_file_logger_builder_edge_cases() {
     // Test that we can create multiple builders without issues
     let builder1 = FileLoggerBuilder::new();
     let builder2 = FileLoggerBuilder::new()
-        .dir_path(Some("test_path".to_string()))
-        .log_format(FileLoggerFormat::JSON);
+        .dir_path("test_path")
+        .format(FileLoggerFormat::JSON);
     
     // Test building without setting enabled = true
     let result1 = builder1.build();
@@ -445,9 +426,9 @@ fn test_file_logger_builder_edge_cases() {
     
     // Test chaining methods
     let builder3 = FileLoggerBuilder::new()
-        .dir_path(Some("chained_path".to_string()))
-        .log_format(FileLoggerFormat::TEXT)
-        .log_format(FileLoggerFormat::JSON); // Override previous format
+        .dir_path("chained_path")
+        .format(FileLoggerFormat::TEXT)
+        .format(FileLoggerFormat::JSON); // Override previous format
     
     let result3 = builder3.build();
     assert!(result3.is_ok(), "Chained builder should build successfully");
