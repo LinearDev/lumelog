@@ -39,9 +39,17 @@ pub(crate) fn formatter(
     file: Option<&str>,
     line: Option<u32>,
     module_path: Option<&str>,
+    fields: Vec<(String, String)>,
 ) -> (String, String) {
-    // Asked for once per record: the provider may be doing real work.
-    let context = crate::context::context_pairs();
+    // Fields written at the call site win over the global provider: the record
+    // knows more about itself than a process-wide closure does.
+    let mut context = fields;
+
+    for (key, value) in crate::context::context_pairs() {
+        if !context.iter().any(|(existing, _)| existing == &key) {
+            context.push((key, value));
+        }
+    }
 
     let input = FormatInput {
         level,

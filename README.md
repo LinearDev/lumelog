@@ -201,6 +201,52 @@ Files are named by UTC date — `logs/2026-09-23.log` — whichever format is se
 A message containing a newline stays one record in JSON: the newline is escaped
 rather than written raw, so a log shipper still reads one line as one record.
 
+### Per-record fields
+
+A record can carry its own pairs, after a semicolon:
+
+```rust
+info!("order created"; order_id = 42, user_id = user.id);
+info!("user {} paid {}", user.id, amount; order_id = 42);
+```
+
+```json
+{"time":"2026-09-23T14:07:29Z","level":"INFO","message":"order created","order_id":"42","user_id":"u-7"}
+```
+
+Values are anything that implements `Display`, and they are rendered only after
+the level check. Where a key appears both here and in the context provider, the
+call site wins — the record knows more about itself than a process-wide closure.
+
+### Capturing the `log` crate
+
+Most of the ecosystem — actix, reqwest, hyper, database drivers — writes through
+the `log` facade. Without a logger installed those records go nowhere:
+
+```toml
+lumelog = { version = "1.0", features = ["log"] }
+```
+
+```rust
+ConfigBuilder::new().build().expect("Failed to initialize logging");
+lumelog::capture_log_crate().expect("no other logger installed");
+```
+
+From then on a warning from a dependency lands in the same file, with the same
+format and context, and pointing at its own source file and line.
+
+### Writing as a stream
+
+The log file is opened once and kept open: a record costs a single `write`,
+where it used to cost `open`, `write` and `close`. Nothing is buffered inside
+the crate — the line reaches the operating system the moment it is logged, so a
+`kill -9` loses nothing this crate was holding, and memory use does not depend
+on how much you log.
+
+The handle is reopened when the date rolls over into a new daily file, and once
+more if a write fails — a volume remounted underneath a running service should
+not mean logging stops until a restart.
+
 ### Contextual fields
 
 Register a provider and every record carries the pairs it returns — as
@@ -387,6 +433,9 @@ make info               # Show project information
 ## 📈 What's new in 1.0.0
 
 ### Added
+- **Per-record fields**: `info!("order created"; order_id = 42)` — key/value pairs for a single record, next to the global ones.
+- **`log` facade bridge** behind the `log` feature: records written by dependencies stop disappearing.
+- **Streaming writes**: the log file stays open, so a record is one `write` instead of `open`/`write`/`close`. Nothing is buffered, so nothing is lost on a hard kill.
 - **`set_context_provider`**: attach key/value pairs — a trace id, a request id — to every record without touching a single call site.
 - **Real JSON output**: `FileLoggerFormat::JSON` used to emit the same text as `TEXT`. It now writes one object per record, with hand-written RFC 8259 escaping and no extra dependency.
 - **Call site in `warn!`**: alongside `error!` and `trace!`.

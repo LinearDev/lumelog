@@ -66,6 +66,8 @@ mod context;
 mod file_logger;
 mod formatter;
 mod level;
+#[cfg(feature = "log")]
+mod log_bridge;
 mod sink;
 mod style;
 
@@ -73,6 +75,8 @@ pub use config::{Config, ConfigBuilder};
 pub use context::{set_context_provider, ContextProvider};
 pub use file_logger::{FileLogger, FileLoggerBuilder, FileLoggerCleanUpPolicy, FileLoggerFormat};
 pub use level::LogLevel;
+#[cfg(feature = "log")]
+pub use log_bridge::capture_log_crate;
 
 /// Global configuration instance managed by OnceCell for thread-safe initialization.
 ///

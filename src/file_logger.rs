@@ -124,6 +124,7 @@ impl FileLoggerBuilder {
         }
     }
 
+
     /// Turns file logging on or off.
     ///
     /// Until 1.0 this had no setter and had to be assigned as a public field.
@@ -238,5 +239,4 @@ pub struct FileLogger {
     /// Output format for log entries (TEXT or JSON).
     pub(crate) log_format: FileLoggerFormat,
     /// Optional policy for automatic cleanup of old log files.
-    pub(crate) clean_up_policy: Option<FileLoggerCleanUpPolicy>,
-}
+    pub(crate) clean_up_policy: Option<FileLoggerCleanUpPolicy>,}

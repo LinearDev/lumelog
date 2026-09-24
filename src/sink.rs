@@ -1,5 +1,6 @@
 //! Writing log lines to disk: daily files, directory recovery and retention.
 
+use std::fs::File;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 use std::{fs::OpenOptions, io::Write};
@@ -8,6 +9,7 @@ use once_cell::sync::Lazy;
 
 use crate::{FileLogger, FileLoggerCleanUpPolicy};
 
+
 /// The day the retention sweep last ran, as `YYYY-MM-DD`.
 ///
 /// The sweep used to run on every single line: `read_dir` over the log
@@ -15,6 +17,20 @@ use crate::{FileLogger, FileLoggerCleanUpPolicy};
 /// busy service. Retention is measured in days, so once per day is enough — and
 /// the natural moment is when the daily file changes.
 static LAST_SWEEP_DAY: Lazy<Mutex<Option<String>>> = Lazy::new(|| Mutex::new(None));
+
+/// The log file currently open, kept between records.
+///
+/// Every record used to `open`, `write` and `close` — three system calls where
+/// one is enough. Nothing is buffered: a line still reaches the operating
+/// system the moment it is logged, so a kill -9 loses nothing this crate was
+/// holding.
+static OPEN_FILE: Lazy<Mutex<Option<OpenLog>>> = Lazy::new(|| Mutex::new(None));
+
+struct OpenLog {
+    /// Which daily file the handle points at; a change means the date rolled.
+    path: String,
+    file: File,
+}
 
 /// Writes formatted log messages to date-based log files with automatic file management.
 ///
@@ -62,38 +78,69 @@ static LAST_SWEEP_DAY: Lazy<Mutex<Option<String>>> = Lazy::new(|| Mutex::new(Non
 pub(crate) fn file_log(config_ref: &FileLogger, message: &str) -> Result<(), String> {
     // Files are named by date, so the name itself marks a rotation.
     let day = chrono::Utc::now().format("%Y-%m-%d").to_string();
-    let log_dir = &config_ref.dir_path;
-    let full_path = format!("{}/{}.log", log_dir, day);
+    let full_path = format!("{}/{}.log", config_ref.dir_path, day);
 
-    let open = || {
-        OpenOptions::new()
-            .write(true)
-            .append(true)
-            .create(true)
-            .read(true)
-            .open(&full_path)
-    };
+    {
+        // The lock also keeps two threads from interleaving halves of a line:
+        // `write_all` is free to split a write, and `O_APPEND` only makes a
+        // single call atomic.
+        let mut open = OPEN_FILE.lock().unwrap_or_else(|e| e.into_inner());
 
-    let mut file = match open() {
-        Ok(f) => f,
-        Err(_) => {
-            // The directory may have vanished while the service was running:
-            // someone cleaned the disk, or a volume dropped out. Recreate it
-            // and retry once so logging resumes without a restart.
-            std::fs::create_dir_all(log_dir).map_err(|e| e.to_string())?;
-            open().map_err(|e| e.to_string())?
+        let stream = match open.as_mut() {
+            // Same day, file already open — the common case, and the reason
+            // this exists: no open/close per record.
+            Some(stream) if stream.path == full_path => stream,
+            // First record, or the date rolled over.
+            _ => {
+                *open = Some(OpenLog {
+                    path: full_path.clone(),
+                    file: open_log_file(&config_ref.dir_path, &full_path)?,
+                });
+
+                open.as_mut().expect("just opened")
+            }
+        };
+
+        // `write_all`, not `write`: the latter may write fewer bytes than asked
+        // and report how many — a number this code used to ignore, silently
+        // truncating a line under load.
+        if let Err(err) = write_line(&mut stream.file, message) {
+            // The file may have been rotated away or the volume remounted
+            // underneath us. Reopen once and try again before giving up.
+            let mut file = open_log_file(&config_ref.dir_path, &full_path)?;
+            write_line(&mut file, message).map_err(|e| format!("{} (after {})", e, err))?;
+
+            *open = Some(OpenLog {
+                path: full_path,
+                file,
+            });
         }
-    };
-
-    // `write_all`, not `write`: the latter may write fewer bytes than asked and
-    // report how many — a number this code used to ignore, silently truncating
-    // a line under load.
-    file.write_all(message.as_bytes()).map_err(|e| e.to_string())?;
-    file.write_all(b"\n").map_err(|e| e.to_string())?;
+    }
 
     sweep_old_logs_once_a_day(config_ref, &day);
 
     Ok(())
+}
+
+/// Appends one line and its newline.
+fn write_line(file: &mut File, message: &str) -> std::io::Result<()> {
+    file.write_all(message.as_bytes())?;
+    file.write_all(b"\n")
+}
+
+/// Opens the daily file for appending, recreating the directory if it vanished
+/// while the service was running — someone cleaned the disk, or a volume
+/// dropped out.
+fn open_log_file(dir: &str, path: &str) -> Result<File, String> {
+    let open = || OpenOptions::new().append(true).create(true).open(path);
+
+    match open() {
+        Ok(file) => Ok(file),
+        Err(_) => {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            open().map_err(|e| e.to_string())
+        }
+    }
 }
 
 /// Runs the retention sweep at most once per day, on the first write of a new
@@ -179,3 +226,4 @@ fn clean_old_logs(config_ref: &FileLogger) {
         }
     }
 }
+

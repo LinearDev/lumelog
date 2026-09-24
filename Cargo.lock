@@ -117,6 +117,7 @@ version = "1.0.0"
 dependencies = [
  "chrono",
  "colored",
+ "log",
  "once_cell",
 ]
 

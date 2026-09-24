@@ -147,12 +147,27 @@ pub fn enabled(level: &LogLevel) -> bool {
 }
 
 pub fn log(level: LogLevel, message: &str) {
-    emit(level, message, None, None, None);
+    emit(level, message, None, None, None, Vec::new());
 }
 
 /// Same as [`log`], with the call site attached.
 pub fn log_with_context(level: LogLevel, message: &str, file: &str, line: u32, module_path: &str) {
-    emit(level, message, Some(file), Some(line), Some(module_path));
+    emit(level, message, Some(file), Some(line), Some(module_path), Vec::new());
+}
+
+/// Same again, with key/value pairs attached to this one record.
+///
+/// The macros build the vector only after the level check, so a dropped record
+/// pays for neither the message nor the fields.
+pub fn log_with_fields(
+    level: LogLevel,
+    message: &str,
+    file: Option<&str>,
+    line: Option<u32>,
+    module_path: Option<&str>,
+    fields: Vec<(String, String)>,
+) {
+    emit(level, message, file, line, module_path, fields);
 }
 
 /// The single path every macro ends up on.
@@ -165,6 +180,7 @@ fn emit(
     file: Option<&str>,
     line: Option<u32>,
     module_path: Option<&str>,
+    fields: Vec<(String, String)>,
 ) {
     let config_ref: &Config = match CONFIG.get() {
         Some(c) => c,
@@ -178,7 +194,7 @@ fn emit(
         return;
     }
 
-    let (styled, plain) = formatter(config_ref, level, message, file, line, module_path);
+    let (styled, plain) = formatter(config_ref, level, message, file, line, module_path, fields);
 
     if config_ref.std {
         println!("{}", styled);
@@ -197,6 +213,7 @@ fn emit(
                     file,
                     line,
                     module_path,
+                    Vec::new(),
                 )
                 .0
             );

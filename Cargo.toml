@@ -11,10 +11,19 @@ version = "1.0.0"
 edition = "2021"
 documentation = "https://docs.rs/lumelog/latest/lumelog/"
 
+[features]
+# Capture records written through the `log` facade by dependencies.
+# Off by default: a crate that does not ask for the bridge should not pay for
+# the dependency.
+log = ["dep:log"]
+
 [dependencies]
 chrono = "0.4.44"
+log = { version = "0.4", optional = true }
 colored = "3.1.1"
 once_cell = "1.21.4"
 
 [dev-dependencies]
+# Used by the bridge test to emit through the facade.
+log = "0.4"
 chrono = "0.4.44"

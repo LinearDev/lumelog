@@ -5,6 +5,7 @@ use crate::file_logger::{FileLogger, FileLoggerBuilder};
 use crate::level::LogLevel;
 use crate::CONFIG;
 
+
 #[derive(Clone, Debug)]
 /// Builder pattern for configuring the global logging system.
 /// 
@@ -223,6 +224,7 @@ impl ConfigBuilder {
         CONFIG
             .set(config)
             .map_err(|_| String::from("Config can be initialized only once."))?;
+
 
         Ok(())
     }

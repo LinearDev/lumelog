@@ -81,6 +81,28 @@
 /// ```
 #[macro_export]
 macro_rules! info {
+    // Message plus fields: info!("order created"; order_id = 42)
+    ($message:expr; $($key:ident = $value:expr),+ $(,)?) => {
+        if $crate::__private_log::enabled(&$crate::LogLevel::INFO) {
+            $crate::__private_log::log_with_fields(
+                $crate::LogLevel::INFO,
+                $message,
+                None, None, None,
+                ::std::vec![$((::std::stringify!($key).to_string(), $value.to_string())),+],
+            );
+        }
+    };
+    // Formatted message plus fields
+    ($message:expr, $($arg:expr),+ ; $($key:ident = $value:expr),+ $(,)?) => {
+        if $crate::__private_log::enabled(&$crate::LogLevel::INFO) {
+            $crate::__private_log::log_with_fields(
+                $crate::LogLevel::INFO,
+                ::std::format!($message, $($arg),+).as_str(),
+                None, None, None,
+                ::std::vec![$((::std::stringify!($key).to_string(), $value.to_string())),+],
+            );
+        }
+    };
     // Formatted message case
     ($message:expr, $($arg:tt)+) => {
         // The level is checked before the arguments are formatted: a dropped
@@ -144,6 +166,28 @@ macro_rules! info {
 /// ```
 #[macro_export]
 macro_rules! error {
+    // Message plus fields: info!("order created"; order_id = 42)
+    ($message:expr; $($key:ident = $value:expr),+ $(,)?) => {
+        if $crate::__private_log::enabled(&$crate::LogLevel::ERROR) {
+            $crate::__private_log::log_with_fields(
+                $crate::LogLevel::ERROR,
+                $message,
+                Some(file!()), Some(line!()), Some(module_path!()),
+                ::std::vec![$((::std::stringify!($key).to_string(), $value.to_string())),+],
+            );
+        }
+    };
+    // Formatted message plus fields
+    ($message:expr, $($arg:expr),+ ; $($key:ident = $value:expr),+ $(,)?) => {
+        if $crate::__private_log::enabled(&$crate::LogLevel::ERROR) {
+            $crate::__private_log::log_with_fields(
+                $crate::LogLevel::ERROR,
+                ::std::format!($message, $($arg),+).as_str(),
+                Some(file!()), Some(line!()), Some(module_path!()),
+                ::std::vec![$((::std::stringify!($key).to_string(), $value.to_string())),+],
+            );
+        }
+    };
     // Formatted message case
     ($message:expr, $($arg:tt)+) => {
         // The level is checked before the arguments are formatted: a dropped
@@ -217,6 +261,28 @@ macro_rules! error {
 /// ```
 #[macro_export]
 macro_rules! warn {
+    // Message plus fields: info!("order created"; order_id = 42)
+    ($message:expr; $($key:ident = $value:expr),+ $(,)?) => {
+        if $crate::__private_log::enabled(&$crate::LogLevel::WARN) {
+            $crate::__private_log::log_with_fields(
+                $crate::LogLevel::WARN,
+                $message,
+                Some(file!()), Some(line!()), Some(module_path!()),
+                ::std::vec![$((::std::stringify!($key).to_string(), $value.to_string())),+],
+            );
+        }
+    };
+    // Formatted message plus fields
+    ($message:expr, $($arg:expr),+ ; $($key:ident = $value:expr),+ $(,)?) => {
+        if $crate::__private_log::enabled(&$crate::LogLevel::WARN) {
+            $crate::__private_log::log_with_fields(
+                $crate::LogLevel::WARN,
+                ::std::format!($message, $($arg),+).as_str(),
+                Some(file!()), Some(line!()), Some(module_path!()),
+                ::std::vec![$((::std::stringify!($key).to_string(), $value.to_string())),+],
+            );
+        }
+    };
     // Formatted message case
     ($message:expr, $($arg:tt)+) => {
         // The level is checked before the arguments are formatted: a dropped
@@ -291,6 +357,28 @@ macro_rules! warn {
 /// ```
 #[macro_export]
 macro_rules! debug {
+    // Message plus fields: info!("order created"; order_id = 42)
+    ($message:expr; $($key:ident = $value:expr),+ $(,)?) => {
+        if $crate::__private_log::enabled(&$crate::LogLevel::DEBUG) {
+            $crate::__private_log::log_with_fields(
+                $crate::LogLevel::DEBUG,
+                $message,
+                None, None, None,
+                ::std::vec![$((::std::stringify!($key).to_string(), $value.to_string())),+],
+            );
+        }
+    };
+    // Formatted message plus fields
+    ($message:expr, $($arg:expr),+ ; $($key:ident = $value:expr),+ $(,)?) => {
+        if $crate::__private_log::enabled(&$crate::LogLevel::DEBUG) {
+            $crate::__private_log::log_with_fields(
+                $crate::LogLevel::DEBUG,
+                ::std::format!($message, $($arg),+).as_str(),
+                None, None, None,
+                ::std::vec![$((::std::stringify!($key).to_string(), $value.to_string())),+],
+            );
+        }
+    };
     // Formatted message case
     ($message:expr, $($arg:tt)+) => {
         // The level is checked before the arguments are formatted: a dropped
@@ -374,6 +462,28 @@ macro_rules! debug {
 /// ```
 #[macro_export]
 macro_rules! trace {
+    // Message plus fields: info!("order created"; order_id = 42)
+    ($message:expr; $($key:ident = $value:expr),+ $(,)?) => {
+        if $crate::__private_log::enabled(&$crate::LogLevel::TRACE) {
+            $crate::__private_log::log_with_fields(
+                $crate::LogLevel::TRACE,
+                $message,
+                Some(file!()), Some(line!()), Some(module_path!()),
+                ::std::vec![$((::std::stringify!($key).to_string(), $value.to_string())),+],
+            );
+        }
+    };
+    // Formatted message plus fields
+    ($message:expr, $($arg:expr),+ ; $($key:ident = $value:expr),+ $(,)?) => {
+        if $crate::__private_log::enabled(&$crate::LogLevel::TRACE) {
+            $crate::__private_log::log_with_fields(
+                $crate::LogLevel::TRACE,
+                ::std::format!($message, $($arg),+).as_str(),
+                Some(file!()), Some(line!()), Some(module_path!()),
+                ::std::vec![$((::std::stringify!($key).to_string(), $value.to_string())),+],
+            );
+        }
+    };
     // Formatted message case
     ($message:expr, $($arg:tt)+) => {
         // The level is checked before the arguments are formatted: a dropped
